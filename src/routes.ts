@@ -46,7 +46,7 @@ export const ROUTES: readonly RouteMeta[] = [
     path: "/supported-dacs",
     title: "Supported DACs & DAPs — Flick",
     description:
-      "USB DACs and Android digital audio players tested with Flick's bit-perfect UAC 2.0 and internal-DAC playback paths.",
+      "Community-reported USB DAC compatibility (UAC 2.0 and UAC 1.0) and qualified Android digital audio players for Flick.",
   },
   {
     route: "faq",

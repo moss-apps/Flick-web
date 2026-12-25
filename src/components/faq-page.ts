@@ -27,7 +27,7 @@ export const FAQ_ITEMS: readonly FaqItem[] = [
   {
     question: "Which DACs and DAPs work with Flick?",
     answer:
-      "Any USB Audio Class 2.0 device should work, and a number of DAPs are detected automatically for internal bit-perfect playback. The tested devices are listed on the Supported DACs page — the list is being expanded, and hardware reports are welcome.",
+      "Flick targets USB Audio Class 2.0 DACs (with UAC 1.0 handled on the direct USB path), and a number of DAPs are detected automatically for internal bit-perfect playback. The Supported DACs page lists community-reported working DACs and qualified DAPs — results can vary by device, firmware, and playback mode, and unlisted DACs may still work. Hardware reports are welcome.",
   },
   {
     question: "Does it play DSD?",

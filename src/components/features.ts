@@ -32,6 +32,9 @@ export function Features(): string {
               <span class="text-[10px] font-bold tracking-wider uppercase px-2.5 py-1 bg-white/10 rounded text-white border border-white/10">Native DSD</span>
               <span class="text-[10px] font-bold tracking-wider uppercase px-2.5 py-1 bg-white/10 rounded text-white border border-white/10">DAP Optimized</span>
             </div>
+            <a href="/supported-dacs" class="mt-5 inline-flex w-fit items-center gap-1.5 text-sm font-medium text-gray-300 underline decoration-gray-500 underline-offset-4 hover:text-white hover:decoration-white">
+              See community-reported USB DACs &amp; DAPs <span aria-hidden="true">&rarr;</span>
+            </a>
           </div>
         </div>
       </div>
