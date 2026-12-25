@@ -1,56 +1,27 @@
 import { ContentPage, TableWrap } from "./content-page";
-import { ISSUES_URL, REPO_URL } from "../site";
+import { USB_DAC_REPORTS } from "../data/usb-dac-compatibility";
+import { DISCORD_URL, DISCUSSIONS_URL, NEW_ISSUE_URL, REPO_URL } from "../site";
 
 const BLOB = `${REPO_URL}/blob/main`;
 
 function usbDacTable(): string {
+  const rows = USB_DAC_REPORTS.map(
+    (report) => `
+        <tr>
+          <td>${report.model}</td>
+          <td>${report.setup ?? "—"}</td>
+        </tr>`,
+  ).join("");
+
   return `
     <table>
       <thead>
         <tr>
-          <th>Device</th>
-          <th>Max rate</th>
-          <th>Max bits</th>
-          <th>Volume</th>
-          <th>Notes</th>
+          <th>DAC model</th>
+          <th>Reported setup</th>
         </tr>
       </thead>
-      <tbody>
-        <tr>
-          <td>MOONDROP Dawn Pro</td>
-          <td>384 kHz</td>
-          <td>32-bit</td>
-          <td>Hardware</td>
-          <td>Dual CS43131, 4.4&nbsp;mm balanced, daily driver; native DSD via quirk table (big-endian USB packing)</td>
-        </tr>
-        <tr>
-          <td>FiiO K5 Pro</td>
-          <td>384 kHz</td>
-          <td>32-bit</td>
-          <td>Hardware</td>
-          <td>Excellent compatibility</td>
-        </tr>
-        <tr>
-          <td>Topping D10s</td>
-          <td>384 kHz</td>
-          <td>32-bit</td>
-          <td>Software</td>
-          <td>All features work</td>
-        </tr>
-        <tr>
-          <td>Schiit Modi 3+</td>
-          <td>192 kHz</td>
-          <td>24-bit</td>
-          <td>Software</td>
-          <td>Stable operation</td>
-        </tr>
-        <tr>
-          <td>iFi Zen DAC</td>
-          <td>384 kHz</td>
-          <td>32-bit</td>
-          <td>Software</td>
-          <td>DSD support</td>
-        </tr>
+      <tbody>${rows}
       </tbody>
     </table>`;
 }
@@ -86,24 +57,22 @@ export function SupportedDacsPage(): string {
     eyebrow: "Hardware",
     title: "Supported DACs & DAPs",
     intro:
-      "Flick targets USB Audio Class 2.0 for external DACs and qualifies internal high-resolution paths on popular digital audio players.",
-    updated: "September 25, 2026",
+      "Flick supports direct USB DAC playback and qualifies internal high-resolution paths on popular digital audio players. The USB DAC list reflects community reports.",
+    updated: "December 25, 2026",
     width: "wide",
     children: `
       <p>
-        <strong>This list is a snapshot and will be updated soon.</strong> It reflects hardware the
-        project has tested directly — many more UAC&nbsp;2.0-compliant DACs should work without
-        being listed here. If your device works (or doesn't), a report on the
-        <a href="${ISSUES_URL}" target="_blank" rel="noopener">issue tracker</a> helps expand this
-        page.
+        <strong>USB DAC results are community reports from Discord and GitHub.</strong> Results can
+        vary by device, firmware, and playback mode. DACs that aren't listed may still work — if
+        yours does (or doesn't), sharing a report helps expand this page.
       </p>
 
       <h2>How detection works</h2>
       <ul>
         <li>
-          <strong>USB DACs</strong> are matched at runtime by enumerating USB devices and requiring
-          the UAC&nbsp;2.0 protocol (subclass <code>0x02</code>, protocol <code>0x20</code>) with an
-          audio streaming interface and isochronous endpoints.
+          <strong>USB DACs</strong> are matched at runtime by enumerating USB audio devices and
+          inspecting their descriptors for an isochronous audio streaming interface, covering
+          UAC&nbsp;2.0 and UAC&nbsp;1.0 devices.
         </li>
         <li>
           <strong>DAPs</strong> are detected through a signature registry of vendor and model
@@ -112,7 +81,7 @@ export function SupportedDacsPage(): string {
         </li>
       </ul>
 
-      <h2>Tested USB DACs (bit-perfect via UAC 2.0)</h2>
+      <h2>Reported working USB DACs</h2>
       ${TableWrap(usbDacTable())}
 
       <h2>Tested DAPs (bit-perfect internal path)</h2>
@@ -136,12 +105,30 @@ export function SupportedDacsPage(): string {
 
       <h2>Volume control</h2>
       <p>
-        When a DAC exposes UAC&nbsp;2.0 Feature Unit volume controls, Flick can adjust volume in
-        hardware. When it doesn't — like the MOONDROP Dawn Pro — Flick falls back to software volume
-        rather than pretending hardware control exists. Details are in the
+        When a DAC exposes standard USB Audio Feature Unit volume controls, Flick can adjust volume
+        in hardware. When it doesn't, Flick does not pretend hardware control exists: eligible PCM
+        playback uses software volume, while raw DSD, DoP, and passthrough output are never
+        software-scaled. Details are in the
         <a href="${BLOB}/docs/uac2/internals.md" target="_blank" rel="noopener">UAC 2.0 internals</a>
         and <a href="${BLOB}/docs/hardware_volume_control.md" target="_blank" rel="noopener">hardware volume control</a> notes.
       </p>
+
+      <h2>Share your result</h2>
+      <p>
+        When reporting a result, include the DAC model, your device and Android version, your Flick
+        version, the playback mode (PCM, DoP, or native DSD), and what happened.
+      </p>
+      <ul>
+        <li>
+          <strong>My DAC works:</strong> share your setup on
+          <a href="${DISCUSSIONS_URL}" target="_blank" rel="noopener">GitHub Discussions</a>
+          or <a href="${DISCORD_URL}" target="_blank" rel="noopener">Discord</a>.
+        </li>
+        <li>
+          <strong>My DAC doesn't work:</strong> open a
+          <a href="${NEW_ISSUE_URL}" target="_blank" rel="noopener">GitHub issue</a>.
+        </li>
+      </ul>
     `,
   });
 }
