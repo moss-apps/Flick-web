@@ -1,6 +1,6 @@
-import type { AppRoute } from "./routes";
-import { routeMeta } from "./routes";
-import { FAQ_ITEMS } from "./components/faq-page";
+import type { AppRoute } from "./routes.ts";
+import { routeMeta } from "./routes.ts";
+import { FAQ_ITEMS } from "./components/faq-page.ts";
 import {
   CONTACT_EMAIL,
   PLAY_STORE_URL,
@@ -9,11 +9,12 @@ import {
   SITE_AUTHOR,
   SITE_NAME,
   SITE_ORIGIN,
-} from "./site";
+} from "./site.ts";
 
 const WEBSITE_ID = `${SITE_ORIGIN}/#website`;
 const ORGANIZATION_ID = `${SITE_ORIGIN}/#organization`;
 const SOFTWARE_ID = `${SITE_ORIGIN}/#software`;
+const CONTRIBUTORS_ID = `${SITE_ORIGIN}/#contributors`;
 
 const WEBSITE = {
   "@type": "WebSite",
@@ -34,6 +35,13 @@ const ORGANIZATION = {
   logo: `${SITE_ORIGIN}/icons/icon-512.png`,
 };
 
+const CONTRIBUTORS = {
+  "@type": "Organization",
+  "@id": CONTRIBUTORS_ID,
+  name: "Flick Contributors",
+  url: `${REPO_URL}/graphs/contributors`,
+};
+
 const SOFTWARE = {
   "@type": "SoftwareApplication",
   "@id": SOFTWARE_ID,
@@ -44,9 +52,16 @@ const SOFTWARE = {
   description: routeMeta("home").description,
   url: `${SITE_ORIGIN}/`,
   downloadUrl: `${REPO_URL}/releases`,
+  featureList: [
+    "Direct UAC 2.0 USB DAC playback for PCM, native DSD, and DoP",
+    "Hi-res DAP playback through Oboe/AAudio exclusive mode",
+    "31-band parametric equalizer, compressor/limiter, and convolution reverb",
+    "Local and network music libraries with lyrics, Last.fm, and ListenBrainz support",
+    "Optional Flick Nightly test builds for arm64 devices",
+  ],
   image: `${SITE_ORIGIN}/og.png`,
   installUrl: PLAY_STORE_URL,
-  author: { "@id": ORGANIZATION_ID },
+  author: [{ "@id": ORGANIZATION_ID }, { "@id": CONTRIBUTORS_ID }],
   license: `${REPO_URL}/blob/main/LICENSE`,
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
 };
@@ -82,7 +97,7 @@ export function buildStructuredData(route: AppRoute): string | null {
 
   const graph: Record<string, unknown>[] = [WEBSITE, webPage(route)];
   if (route === "home") {
-    graph.push(ORGANIZATION, SOFTWARE);
+    graph.push(ORGANIZATION, CONTRIBUTORS, SOFTWARE);
   }
   if (route === "faq") {
     graph.push(faqPage(route));

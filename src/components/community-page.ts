@@ -45,10 +45,13 @@ export function CommunityPage(): string {
         <li>Match the style of the files you're touching. Don't reformat unrelated code in the same diff.</li>
         <li>
           Build before opening a PR:
-          <pre><code>flutter pub get
+          <pre tabindex="0"><code>flutter pub get
 cd rust &amp;&amp; cargo fetch &amp;&amp; cd ..
-flutter run</code></pre>
-          Or use <code>flutter build apk --release</code> to confirm a release build still passes.
+flutter run --flavor full</code></pre>
+          Use <code>flutter build apk --debug --flavor full</code> for a local APK check, or follow
+          <a href="https://github.com/moss-apps/Flick/blob/main/docs/RELEASING.md" target="_blank" rel="noopener">docs/RELEASING.md</a>
+          for signed release builds. The <code>full</code> flavor matches the GitHub feature set;
+          Google Play builds use the separate <code>play</code> flavor.
         </li>
         <li>If you touch the Rust audio engine, test on real hardware if you can. A USB DAC behaves differently from the emulator's virtual device.</li>
       </ul>

@@ -1,53 +1,20 @@
 export function DownloadStats(): string {
   return `
-<div
-  id="download-stats"
-  class="mt-8 lg:mt-10 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6 max-w-4xl 
-         bg-[#101010]/60 backdrop-blur-md border border-white/10 p-6 lg:p-8 rounded-2xl lg:rounded-3xl"
->
-  <div class="flex flex-col">
-    <p class="min-h-[2.5rem] text-[10px] font-bold tracking-[0.24em] uppercase text-gray-500 mb-2 drop-shadow-md">
-      GitHub Release Downloads
-    </p>
-    <p
-      id="github-download-count"
-      class="text-3xl sm:text-[2rem] font-bold tracking-tight text-white drop-shadow-lg"
-    >
-      --
-    </p>
-    <p class="text-sm text-gray-400 leading-relaxed mt-2 drop-shadow-md">
-      Summed from APK assets across published GitHub releases.
-    </p>
-  </div>
-
-  <div class="flex flex-col">
-    <p class="min-h-[2.5rem] text-[10px] font-bold tracking-[0.24em] uppercase text-gray-500 mb-2 drop-shadow-md">
-      GitHub Stars
-    </p>
-    <p
-      id="repo-star-count"
-      class="text-3xl sm:text-[2rem] font-bold tracking-tight text-white drop-shadow-lg"
-    >
-      --
-    </p>
-    <p class="text-sm text-gray-400 leading-relaxed mt-2 drop-shadow-md">
-      Live stargazer total from the Flick repository.
-    </p>
-  </div>
-
-  <div class="flex flex-col">
-    <p class="min-h-[2.5rem] text-[10px] font-bold tracking-[0.24em] uppercase text-gray-500 mb-2 drop-shadow-md">
-      Total Contributors
-    </p>
-    <p
-      id="contributor-count"
-      class="text-3xl sm:text-[2rem] font-bold tracking-tight text-white drop-shadow-lg"
-    >
-      --
-    </p>
-    <p class="text-sm text-gray-400 leading-relaxed mt-2 drop-shadow-md">
-      Current contributor total from the Flick repository.
-    </p>
-  </div>
+<div id="download-stats" class="mt-10 max-w-xl border-t border-white/10 pt-6">
+  <dl class="grid grid-cols-3 gap-4 sm:gap-8">
+    <div>
+      <dt class="text-xs leading-snug text-gray-400">GitHub downloads</dt>
+      <dd id="github-download-count" class="mt-1.5 text-xl font-semibold tracking-tight text-white tabular-nums sm:text-2xl">--</dd>
+    </div>
+    <div class="border-l border-white/10 pl-4 sm:pl-6">
+      <dt class="text-xs leading-snug text-gray-400">GitHub stars</dt>
+      <dd id="repo-star-count" class="mt-1.5 text-xl font-semibold tracking-tight text-white tabular-nums sm:text-2xl">--</dd>
+    </div>
+    <div class="border-l border-white/10 pl-4 sm:pl-6">
+      <dt class="text-xs leading-snug text-gray-400">Contributors</dt>
+      <dd id="contributor-count" class="mt-1.5 text-xl font-semibold tracking-tight text-white tabular-nums sm:text-2xl">--</dd>
+    </div>
+  </dl>
+  <p class="mt-3 text-xs text-gray-500">Downloads summed across APK assets on GitHub releases.</p>
 </div>`;
 }

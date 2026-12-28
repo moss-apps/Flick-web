@@ -20,18 +20,50 @@ import { SITE_ORIGIN } from "./site";
 import { buildStructuredData } from "./structured-data";
 
 let releaseRefreshTimer: ReturnType<typeof setInterval> | null = null;
+let imageModalBound = false;
 
 function getCurrentRoute(): AppRoute {
   return routeFromPath(window.location.pathname);
 }
 
-function navigate(path: string): void {
-  const normalized = normalizePath(path);
-  if (normalized === normalizePath(window.location.pathname)) return;
+function scrollToHash(hash: string, smooth = false): boolean {
+  if (!hash || hash === "#") return false;
+  let id: string;
+  try {
+    id = decodeURIComponent(hash.slice(1));
+  } catch {
+    id = hash.slice(1);
+  }
+  const target = document.getElementById(id);
+  if (!target) return false;
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  target.scrollIntoView({
+    behavior: smooth && !reduceMotion ? "smooth" : "auto",
+    block: "start",
+  });
+  return true;
+}
+
+function navigate(href: string): void {
+  const url = new URL(href, window.location.origin);
+  const normalized = normalizePath(url.pathname);
   if (!VALID_PATHS.has(normalized)) return;
-  window.history.pushState({}, "", normalized);
-  window.scrollTo(0, 0);
+
+  const samePath = normalized === normalizePath(window.location.pathname);
+  const destination = `${normalized}${url.search}${url.hash}`;
+
+  if (samePath) {
+    if (window.location.hash === url.hash && url.hash) {
+      if (scrollToHash(url.hash, true)) return;
+    }
+    window.history.pushState({}, "", destination);
+    if (!scrollToHash(url.hash, true)) window.scrollTo({ top: 0, behavior: "auto" });
+    return;
+  }
+
+  window.history.pushState({}, "", destination);
   renderApp();
+  if (!scrollToHash(url.hash)) window.scrollTo({ top: 0, behavior: "auto" });
 }
 
 function renderApp(): void {
@@ -52,7 +84,7 @@ function renderApp(): void {
   initNavbarAnimation();
   initAnimations();
   initFooter();
-  fetchLatestCommit();
+  void fetchLatestCommit();
 
   if (route === "release-notes") {
     void initReleaseNotesPage();
@@ -61,14 +93,14 @@ function renderApp(): void {
   }
 
   if (route === "home") {
-    fetchLatestRelease();
+    void fetchLatestRelease();
     initHeroAnimation();
-    fetchContributors();
+    void fetchContributors();
     return;
   }
 
   if (route === "downloads") {
-    fetchLatestRelease();
+    void fetchLatestRelease();
     releaseRefreshTimer = setInterval(
       () => {
         void fetchLatestRelease();
@@ -79,14 +111,25 @@ function renderApp(): void {
 }
 
 window.addEventListener("popstate", () => {
-  window.scrollTo(0, 0);
   renderApp();
+  if (!scrollToHash(window.location.hash)) window.scrollTo({ top: 0, behavior: "auto" });
 });
 
 document.addEventListener("click", (e) => {
+  if (e.button !== 0) return;
   const anchor = (e.target as HTMLElement | null)?.closest("a");
   if (!anchor) return;
-  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  if (
+    e.defaultPrevented ||
+    e.metaKey ||
+    e.ctrlKey ||
+    e.shiftKey ||
+    e.altKey ||
+    anchor.hasAttribute("download") ||
+    anchor.target === "_blank"
+  ) {
+    return;
+  }
   const href = anchor.getAttribute("href");
   if (!href) return;
   let url: URL;
@@ -99,30 +142,50 @@ document.addEventListener("click", (e) => {
   const path = normalizePath(url.pathname);
   if (!VALID_PATHS.has(path)) return;
   e.preventDefault();
-  navigate(path);
+  navigate(`${path}${url.search}${url.hash}`);
 });
 
 renderApp();
+if (window.location.hash) {
+  requestAnimationFrame(() => scrollToHash(window.location.hash));
+}
 
 function initImageModal(): void {
-  const modal = document.getElementById("image-modal") as HTMLDialogElement | null;
-  const modalImg = document.getElementById("image-modal-img") as HTMLImageElement | null;
-  const closeBtn = document.getElementById("image-modal-close");
-  if (!modal || !modalImg) return;
+  if (imageModalBound) return;
+  imageModalBound = true;
 
   document.addEventListener("click", (e) => {
-    const target = e.target as HTMLElement;
-    if (target.tagName === "IMG" && target.hasAttribute("data-release-img")) {
-      modalImg.src = (target as HTMLImageElement).src;
-      modal.showModal();
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    const modal = document.getElementById("image-modal") as HTMLDialogElement | null;
+    const modalImg = document.getElementById(
+      "image-modal-img",
+    ) as HTMLImageElement | null;
+    if (!modal || !modalImg) return;
+
+    if (target.id === "image-modal-close" || target.closest("#image-modal-close")) {
+      modal.close();
+      return;
+    }
+    if (target === modalImg || target === modal) {
+      modal.close();
+      return;
+    }
+
+    const releaseImg = target.closest("img[data-release-img]") as HTMLImageElement | null;
+    if (releaseImg) {
+      modalImg.src = releaseImg.src;
+      modalImg.alt = releaseImg.alt || "Release screenshot preview";
+      if (!modal.open) modal.showModal();
     }
   });
 
-  modalImg.addEventListener("click", () => modal.close());
-  closeBtn?.addEventListener("click", () => modal.close());
-
-  modal.addEventListener("click", (e) => {
-    if (e.target === modal) modal.close();
+  document.addEventListener("close", (e) => {
+    if ((e.target as HTMLElement | null)?.id !== "image-modal") return;
+    const modalImg = document.getElementById(
+      "image-modal-img",
+    ) as HTMLImageElement | null;
+    if (modalImg) modalImg.removeAttribute("src");
   });
 }
 
@@ -144,11 +207,18 @@ function applyMeta(route: AppRoute): void {
   setAttr('link[rel="canonical"]', "href", url);
 
   const structuredData = buildStructuredData(route);
-  const ldJson = document.getElementById("ld-json");
-  if (ldJson) {
-    if (structuredData) ldJson.textContent = structuredData;
-    else ldJson.remove();
+  let ldJson = document.getElementById("ld-json");
+  if (!structuredData) {
+    ldJson?.remove();
+    return;
   }
+  if (!ldJson) {
+    ldJson = document.createElement("script");
+    ldJson.id = "ld-json";
+    ldJson.setAttribute("type", "application/ld+json");
+    document.head.appendChild(ldJson);
+  }
+  ldJson.textContent = structuredData;
 }
 
 function setAttr(selector: string, attr: string, value: string): void {

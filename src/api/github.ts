@@ -1,6 +1,4 @@
-import { animate, stagger } from "motion";
-import QRCode from "qrcode";
-import { PLAY_STORE_URL, REPO_NAME, REPO_OWNER } from "../site";
+import { LATEST_RELEASE_URL, PLAY_STORE_URL, REPO_NAME, REPO_OWNER } from "../site";
 
 const RELEASES_PER_PAGE = 100;
 const MAX_RELEASE_PAGES = 10;
@@ -8,7 +6,6 @@ const QR_CODE_SIZE = 160;
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 const API_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const CONTRIBUTOR_STATS_RETRY_MS = 700;
-const DISCLOSURE_EASE = [0.22, 1, 0.36, 1] as const;
 
 async function githubApiFetch(path: string, qs?: string): Promise<Response> {
   const params = new URLSearchParams({ path });
@@ -178,26 +175,14 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-function isHttpsUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
-
 function isGitHubUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return (
-      parsed.hostname === "github.com" ||
-      parsed.hostname.endsWith(".github.com") ||
-      parsed.hostname.endsWith(".githubusercontent.com")
-    );
-  } catch {
-    return false;
-  }
+  const hostname = parseExternalHttpsUrl(url)?.hostname;
+  return Boolean(
+    hostname &&
+    (hostname === "github.com" ||
+      hostname.endsWith(".github.com") ||
+      hostname.endsWith(".githubusercontent.com")),
+  );
 }
 
 function setTextContent(id: string, value: string): void {
@@ -228,7 +213,7 @@ function renderContributorCount(count?: number): void {
 }
 
 function getReleaseCacheKey(owner: string, repo: string): string {
-  return `github-api-releases:${owner.toLowerCase()}/${repo.toLowerCase()}`;
+  return `flick-api-releases:${owner.toLowerCase()}/${repo.toLowerCase()}`;
 }
 
 function getRepositoryReleasePageUrl(
@@ -247,36 +232,45 @@ function getReleasePageUrl(tagName?: string): string {
   return getRepositoryReleasePageUrl(REPO_OWNER, REPO_NAME, tagName);
 }
 
+const NIGHTLY_TAG = "canary";
+const NIGHTLY_APK_NAME = "flick-nightly-arm64.apk";
+const NIGHTLY_DIRECT_APK_FALLBACK_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/${NIGHTLY_TAG}/${NIGHTLY_APK_NAME}`;
+
+function isNightlyRelease(release: GitHubRelease): boolean {
+  return (
+    release.tag_name === NIGHTLY_TAG ||
+    /<!--\s*flick-canary-version:/i.test(release.body ?? "")
+  );
+}
+
+function getReleaseChannelLabel(release: GitHubRelease): string {
+  if (isNightlyRelease(release)) return "Nightly";
+  if (/-beta\./i.test(release.tag_name)) return "Beta";
+  if (release.prerelease) return "Pre-release";
+  return "Release";
+}
+
 function getPreferredRelease(
   releases: GitHubRelease[],
   preferredTag?: string,
 ): GitHubRelease | null {
   if (preferredTag) {
-    const taggedRelease = releases.find((release) => release.tag_name === preferredTag);
+    const taggedRelease = releases.find(
+      (release) => release.tag_name === preferredTag && !isNightlyRelease(release),
+    );
     if (taggedRelease) return taggedRelease;
   }
 
-  return releases.find((release) => !release.prerelease) ?? releases[0] ?? null;
+  return (
+    releases.find((release) => !isNightlyRelease(release) && !release.prerelease) ?? null
+  );
 }
 
-// ponytail: simple linear scan, releases list is small (<1000)
-function getPreRelease(releases: GitHubRelease[]): GitHubRelease | null {
-  return releases.find((release) => release.prerelease) ?? null;
+function getNightlyRelease(releases: GitHubRelease[]): GitHubRelease | null {
+  return releases.find((release) => isNightlyRelease(release)) ?? null;
 }
 
-function showPrereleaseCard(): void {
-  const card = document.getElementById("prerelease-card-article");
-  if (!card) return;
-  card.removeAttribute("hidden");
-  card.classList.remove("hidden");
-}
-
-function hidePrereleaseCard(): void {
-  const card = document.getElementById("prerelease-card-article");
-  if (!card) return;
-  card.setAttribute("hidden", "");
-  card.classList.add("hidden");
-}
+let qrCodeLibraryPromise: Promise<typeof import("qrcode").default> | null = null;
 
 async function renderDownloadQrCode(
   elementId: string,
@@ -287,6 +281,9 @@ async function renderDownloadQrCode(
   if (!qrContainer) return;
 
   try {
+    const QRCode = await (qrCodeLibraryPromise ??= import("qrcode").then(
+      (mod) => mod.default,
+    ));
     const qrMarkup = await QRCode.toString(downloadUrl, {
       color: {
         dark: "#101010",
@@ -311,19 +308,38 @@ async function renderDownloadQrCode(
   }
 }
 
-function getTrackedAssets(release: GitHubRelease): GitHubReleaseAsset[] {
+function getReleaseApkAssets(release: GitHubRelease): GitHubReleaseAsset[] {
   const assets = Array.isArray(release.assets) ? release.assets : [];
-  const apkAssets = assets.filter((asset) => asset.name.endsWith(".apk"));
-  return apkAssets.length > 0 ? apkAssets : assets;
+  return assets.filter((asset) => /\.apk$/i.test(asset.name));
 }
 
-function getPrimaryReleaseAsset(release: GitHubRelease): GitHubReleaseAsset | null {
-  return getTrackedAssets(release)[0] ?? null;
+function getTrackedAssets(release: GitHubRelease): GitHubReleaseAsset[] {
+  return getReleaseApkAssets(release);
+}
+
+function getRegularApkAsset(release: GitHubRelease): GitHubReleaseAsset | null {
+  const apks = getReleaseApkAssets(release);
+  return (
+    apks.find((asset) => /universal/i.test(asset.name)) ??
+    apks.find((asset) => /official-full|[-_]full\.apk$/i.test(asset.name)) ??
+    apks.find((asset) => !/arm64|armeabi|x86_64|x86/i.test(asset.name)) ??
+    apks[0] ??
+    null
+  );
+}
+
+function getNightlyApkAsset(release: GitHubRelease): GitHubReleaseAsset | null {
+  const apks = getReleaseApkAssets(release);
+  return (
+    apks.find((asset) => asset.name === NIGHTLY_APK_NAME) ??
+    apks.find((asset) => /arm64/i.test(asset.name)) ??
+    null
+  );
 }
 
 function formatReleaseAssetSize(size?: number): string {
   if (typeof size !== "number" || size <= 0) {
-    return "Size pending";
+    return "Size unavailable";
   }
 
   const sizeInMb = size / (1024 * 1024);
@@ -341,10 +357,13 @@ function getReleaseDownloadTotal(release: GitHubRelease): number {
 }
 
 function getReleaseDownloadUrl(release: GitHubRelease): string {
-  const apkAsset = release.assets?.find((asset) => asset.name.endsWith(".apk"));
-  const url = apkAsset?.browser_download_url;
+  const asset = isNightlyRelease(release)
+    ? getNightlyApkAsset(release)
+    : getRegularApkAsset(release);
+  const url = asset?.browser_download_url;
   if (url && isGitHubUrl(url)) return url;
-  return PLAY_STORE_URL;
+  if (release.html_url && isGitHubUrl(release.html_url)) return release.html_url;
+  return getReleasePageUrl(release.tag_name);
 }
 
 function getReleasePublishedTimestamp(release: GitHubRelease): number {
@@ -379,11 +398,17 @@ function getChartMax(maxValue: number): number {
   return 10 * magnitude;
 }
 
-function bindDownloadButton(buttonId: string, downloadUrl: string): void {
-  const downloadBtn = document.getElementById(buttonId) as HTMLButtonElement | null;
-  if (!downloadBtn) return;
+function bindDownloadButton(linkId: string, downloadUrl: string): void {
+  const element = document.getElementById(linkId);
+  if (!element) return;
 
-  downloadBtn.onclick = () => {
+  if (element instanceof HTMLAnchorElement) {
+    element.href = downloadUrl;
+    element.onclick = null;
+    return;
+  }
+
+  (element as HTMLButtonElement).onclick = () => {
     window.open(downloadUrl, "_blank", "noopener");
   };
 }
@@ -556,7 +581,7 @@ function getTimelineChartLayout(
 
   if (isMobileChartViewport()) {
     const paddingLeft = 50;
-    const paddingRight = 16;
+    const paddingRight = 24;
     const slotWidth =
       safePointCount <= 5
         ? 70
@@ -585,8 +610,8 @@ function getTimelineChartLayout(
       paddingTop: 18,
       showScrollHint: chartWidth > safeContainerWidth + 24,
       svgClassName: "block h-[300px] w-auto max-w-none",
-      xAxisFontSize: 10,
-      yAxisFontSize: 10,
+      xAxisFontSize: 11,
+      yAxisFontSize: 11,
     };
   }
 
@@ -602,7 +627,7 @@ function getTimelineChartLayout(
     mode: "desktop",
     paddingBottom: 60,
     paddingLeft: 60,
-    paddingRight: 20,
+    paddingRight: 28,
     paddingTop: 24,
     showScrollHint: false,
     svgClassName: "block w-full h-auto",
@@ -615,7 +640,7 @@ function getTimelineEmptyStateMarkup(containerWidth: number, emptyLabel: string)
   const layout = getTimelineChartLayout(containerWidth, 0);
 
   return `
-    <div class="${layout.emptyMinHeightClass} rounded-[1.25rem] border border-dashed border-white/10 bg-black/15 flex items-center justify-center text-center px-6 text-sm text-gray-500">
+    <div class="${layout.emptyMinHeightClass} rounded-xl border border-dashed border-white/10 bg-black/15 flex items-center justify-center text-center px-6 text-sm text-gray-500">
       ${emptyLabel}
     </div>`;
 }
@@ -649,6 +674,10 @@ function renderTimelineChart(
 
   const layout = getTimelineChartLayout(containerWidth, points.length);
   const chartWidth = layout.chartWidth;
+  const scrollRegionAttributes =
+    chartWidth > container.clientWidth
+      ? `tabindex="0" role="region" aria-label="${escapeHtml(options.unitLabel)} timeline"`
+      : "";
   const chartHeight = layout.chartHeight;
   const paddingTop = layout.paddingTop;
   const paddingRight = layout.paddingRight;
@@ -682,7 +711,7 @@ function renderTimelineChart(
     return `
       <g>
         <line x1="${paddingLeft}" y1="${y}" x2="${chartWidth - paddingRight}" y2="${y}" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
-        <text x="${paddingLeft - 10}" y="${y + 4}" fill="rgba(156,163,175,0.8)" text-anchor="end" font-size="${layout.yAxisFontSize}">
+        <text x="${paddingLeft - 10}" y="${y + 4}" fill="#9CA3AF" text-anchor="end" font-size="${layout.yAxisFontSize}">
           ${formatCount(Math.round(value))}
         </text>
       </g>`;
@@ -696,6 +725,9 @@ function renderTimelineChart(
       const y = paddingTop + innerHeight - displayHeight;
       const shouldRenderLabel =
         index % labelFrequency === 0 || index === points.length - 1;
+      const labelAnchor =
+        points.length > 1 && index === points.length - 1 ? "end" : "middle";
+      const labelX = labelAnchor === "end" ? chartWidth - paddingRight : x + barWidth / 2;
 
       return `
         <g>
@@ -709,16 +741,16 @@ function renderTimelineChart(
             height="${displayHeight}"
             rx="${Math.min(8, barWidth / 2)}"
             fill="${options.accentColor}"
-            fill-opacity="${point.value > 0 ? 1 : 0.18}"
+            fill-opacity="${point.value > 0 ? 0.88 : 0.18}"
           />
           ${
             shouldRenderLabel
               ? `
                 <text
-                  x="${x + barWidth / 2}"
+                  x="${labelX}"
                   y="${chartHeight - 18}"
-                  fill="rgba(156,163,175,0.82)"
-                  text-anchor="middle"
+                  fill="#9CA3AF"
+                  text-anchor="${labelAnchor}"
                   font-size="${layout.xAxisFontSize}"
                 >
                   ${escapeHtml(point.shortLabel)}
@@ -755,13 +787,15 @@ function renderTimelineChart(
       const shouldRenderLabel =
         index % labelFrequency === 0 || index === linePoints.length - 1;
       if (!shouldRenderLabel) return "";
+      const labelAnchor =
+        linePoints.length > 1 && index === linePoints.length - 1 ? "end" : "middle";
 
       return `
         <text
           x="${point.x}"
           y="${chartHeight - 18}"
-          fill="rgba(156,163,175,0.82)"
-          text-anchor="middle"
+          fill="#9CA3AF"
+          text-anchor="${labelAnchor}"
           font-size="${layout.xAxisFontSize}"
         >
           ${escapeHtml(point.shortLabel)}
@@ -798,8 +832,8 @@ function renderTimelineChart(
   const lineMarkup = `
     <defs>
       <linearGradient id="${lineAreaGradientId}" x1="0" x2="0" y1="0" y2="1">
-        <stop offset="0%" stop-color="${options.accentColor}" stop-opacity="0.28" />
-        <stop offset="100%" stop-color="${options.accentColor}" stop-opacity="0.02" />
+        <stop offset="0%" stop-color="${options.accentColor}" stop-opacity="0.08" />
+        <stop offset="100%" stop-color="${options.accentColor}" stop-opacity="0" />
       </linearGradient>
     </defs>
     ${
@@ -809,7 +843,7 @@ function renderTimelineChart(
     }
     ${
       linePath
-        ? `<path d="${linePath}" fill="none" stroke="${options.accentColor}" stroke-width="${layout.mode === "mobile" ? 2.5 : 3}" stroke-linecap="round" stroke-linejoin="round" />`
+        ? `<path d="${linePath}" fill="none" stroke="${options.accentColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />`
         : ""
     }
     ${lineMarkers}
@@ -832,12 +866,12 @@ function renderTimelineChart(
     layout.mode === "mobile"
       ? `
         <div class="w-full">
-          <div class="w-full overflow-x-auto pb-2 [scrollbar-color:rgba(255,255,255,0.18)_transparent] [scrollbar-width:thin]">
+          <div ${scrollRegionAttributes} class="w-full overflow-x-auto pb-2 [scrollbar-color:rgba(255,255,255,0.18)_transparent] [scrollbar-width:thin]">
             ${svgMarkup}
           </div>
           ${
             layout.showScrollHint
-              ? '<p class="mt-3 text-[10px] font-bold tracking-[0.18em] uppercase text-gray-500 md:hidden">Swipe horizontally to inspect the full timeline</p>'
+              ? '<p class="mt-3 text-xs text-gray-500 md:hidden">Swipe horizontally to view the full timeline</p>'
               : ""
           }
         </div>`
@@ -860,14 +894,14 @@ function renderGitHubDownloadCount(releases: GitHubRelease[]): void {
   setTextContent("release-total-downloads", formatCount(totalDownloads));
 }
 
-function getSafeExternalUrl(rawValue: string): string | null {
+function parseExternalHttpsUrl(rawValue: string): URL | null {
   try {
     const parsedUrl = new URL(rawValue.trim());
-    if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+    if (parsedUrl.protocol !== "https:" || parsedUrl.username || parsedUrl.password) {
       return null;
     }
 
-    return parsedUrl.toString();
+    return parsedUrl;
   } catch {
     return null;
   }
@@ -901,7 +935,7 @@ function parseHtmlTagAttributes(tagMarkup: string): Map<string, string> {
 
 function parseHtmlImageTag(tagMarkup: string): ReleaseBodyImage | null {
   const attributes = parseHtmlTagAttributes(tagMarkup);
-  const src = getSafeExternalUrl(attributes.get("src") ?? "");
+  const src = parseExternalHttpsUrl(attributes.get("src") ?? "")?.href;
   if (!src) return null;
 
   return {
@@ -916,7 +950,7 @@ function parseMarkdownImageToken(markup: string): ReleaseBodyImage | null {
   const match = markup.match(/^!\[([^\]]*)\]\((https?:\/\/[^)\s]+)(?:\s+"([^"]*)")?\)$/);
   if (!match) return null;
 
-  const src = getSafeExternalUrl(match[2]);
+  const src = parseExternalHttpsUrl(match[2])?.href;
   if (!src) return null;
 
   return {
@@ -942,7 +976,7 @@ function looksLikeImageUrl(rawUrl: string): boolean {
 
 function parseStandaloneImageUrl(rawToken: string): ReleaseBodyImage | null {
   const trimmedToken = rawToken.trim().replace(/^<|>$/g, "");
-  const src = getSafeExternalUrl(trimmedToken);
+  const src = parseExternalHttpsUrl(trimmedToken)?.href;
   if (!src || !looksLikeImageUrl(src)) return null;
 
   return {
@@ -1028,7 +1062,7 @@ function renderReleaseImageGallery(images: ReleaseBodyImage[]): string {
               href="${escapeHtml(image.src)}"
               target="_blank"
               rel="noopener"
-              class="group block rounded-[1.35rem] border border-white/10 bg-black/25 p-2 transition-colors hover:border-white/20"
+              class="group block rounded-xl border border-white/10 bg-black/25 p-2 transition-colors hover:border-white/20"
             >
               <img
                 src="${escapeHtml(image.src)}"
@@ -1036,7 +1070,7 @@ function renderReleaseImageGallery(images: ReleaseBodyImage[]): string {
                 ${dimensionAttributes}
                 loading="lazy"
                 decoding="async"
-                class="w-full h-auto rounded-[1rem] bg-[#0d0d0d]"
+                class="h-auto w-full rounded-lg bg-[#0d0d0d]"
               />
             </a>`;
         })
@@ -1045,26 +1079,37 @@ function renderReleaseImageGallery(images: ReleaseBodyImage[]): string {
 }
 
 function formatInlineMarkdown(value: string): string {
-  return escapeHtml(value)
-    .replace(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g, (_m, alt: string, url: string) =>
-      isHttpsUrl(url)
-        ? `<img src="${url}" alt="${alt}" data-release-img class="rounded-2xl h-48 w-auto object-cover cursor-zoom-in hover:brightness-75 transition-all inline-block mr-4 mt-4 shadow-lg border border-white/10" loading="eager" />`
-        : "",
-    )
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_m, text: string, url: string) =>
-      isHttpsUrl(url)
-        ? `<a href="${url}" target="_blank" rel="noopener" class="text-white underline decoration-white/30 underline-offset-4 hover:decoration-white">${text}</a>`
-        : text,
-    )
-    .replace(
-      /`([^`]+)`/g,
-      '<code class="rounded-md bg-white/10 px-1.5 py-0.5 text-[0.92em] text-white">$1</code>',
-    )
-    .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-white">$1</strong>');
+  const tokens = /(!?)\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)|`([^`]+)`|\*\*([^*]+)\*\*/gi;
+  let html = "";
+  let offset = 0;
+
+  // Format source text only; later Markdown tokens must never rewrite generated HTML.
+  for (const match of value.matchAll(tokens)) {
+    const [token, image, label, rawUrl, code, bold] = match;
+    html += escapeHtml(value.slice(offset, match.index));
+    offset = match.index + token.length;
+
+    if (code !== undefined) {
+      html += `<code class="rounded-md bg-white/10 px-1.5 py-0.5 text-[0.92em] text-white">${escapeHtml(code)}</code>`;
+    } else if (bold !== undefined) {
+      html += `<strong class="font-semibold text-white">${escapeHtml(bold)}</strong>`;
+    } else {
+      const url = parseExternalHttpsUrl(rawUrl);
+      const text = escapeHtml(label);
+      if (!url) {
+        html += text;
+      } else if (image) {
+        html += `<img src="${escapeHtml(url.href)}" alt="${text}" data-release-img class="mr-4 mt-4 inline-block h-48 w-auto cursor-zoom-in rounded-xl border border-white/10 object-cover hover:brightness-90" loading="lazy" decoding="async" />`;
+      } else {
+        html += `<a href="${escapeHtml(url.href)}" target="_blank" rel="noopener" class="text-white underline decoration-white/30 underline-offset-4 hover:decoration-white">${text}</a>`;
+      }
+    }
+  }
+  return html + escapeHtml(value.slice(offset));
 }
 
 function renderReleaseBody(markdown?: string): string {
-  const trimmedMarkdown = markdown?.trim();
+  const trimmedMarkdown = markdown?.replace(/<!--[\s\S]*?-->/g, "").trim();
   if (!trimmedMarkdown) {
     return `
       <p class="text-gray-500 leading-relaxed">
@@ -1099,7 +1144,7 @@ function renderReleaseBody(markdown?: string): string {
     if (listItems.length === 0) return;
 
     blocks.push(`
-      <ul class="list-disc list-inside space-y-2 text-gray-300 leading-relaxed">
+      <ul class="list-disc space-y-2 pl-5 text-gray-300 leading-relaxed">
         ${listItems.join("")}
       </ul>`);
     listItems = [];
@@ -1174,25 +1219,6 @@ function renderReleaseBody(markdown?: string): string {
       return;
     }
 
-    const imgTagMatch = line.match(
-      /^<img\s+[^>]*src=["'](https?:\/\/[^"']+)["'][^>]*\/?>/i,
-    );
-    if (imgTagMatch) {
-      flushParagraph();
-      flushList();
-
-      const srcMatch = line.match(/src=["'](https?:\/\/[^"']+)["']/i);
-      const altMatch = line.match(/alt=["']([^"']*)["']/i);
-      const src = srcMatch ? srcMatch[1] : "";
-      const alt = altMatch ? escapeHtml(altMatch[1]) : "";
-
-      if (!isHttpsUrl(src)) return;
-
-      blocks.push(`
-        <img src="${src}" alt="${alt}" data-release-img class="rounded-2xl h-48 w-auto object-cover cursor-zoom-in hover:brightness-75 transition-all inline-block mr-4 mt-4 shadow-lg border border-white/10" loading="eager" />`);
-      return;
-    }
-
     const listItemMatch = line.match(/^[-*]\s+(.+)$/) ?? line.match(/^\d+\.\s+(.+)$/);
     if (listItemMatch) {
       flushParagraph();
@@ -1226,204 +1252,95 @@ function renderReleaseNotesList(releases: GitHubRelease[]): void {
         publishedTimestamp > 0
           ? fullDateFormatter.format(publishedTimestamp)
           : "Unpublished";
-      const downloadCount = formatCount(getReleaseDownloadTotal(release));
-      const assetCount = formatCount(getTrackedAssets(release).length);
-      const releaseType = release.prerelease ? "Prerelease" : "Release";
+      const downloadTotal = getReleaseDownloadTotal(release);
+      const assetTotal = getTrackedAssets(release).length;
+      const releaseType = getReleaseChannelLabel(release);
+      const nightlyMeta = isNightlyRelease(release)
+        ? parseNightlyMetadata(release)
+        : null;
+      const tagDisplay = nightlyMeta?.version
+        ? `${release.tag_name} · ${nightlyMeta.version}`
+        : release.tag_name;
       const releaseHtmlUrl =
         release.html_url && isGitHubUrl(release.html_url)
           ? release.html_url
           : getReleasePageUrl(release.tag_name);
+      const apkAsset = isNightlyRelease(release)
+        ? getNightlyApkAsset(release)
+        : getRegularApkAsset(release);
+      const hasDirectApk = Boolean(
+        apkAsset?.browser_download_url && isGitHubUrl(apkAsset.browser_download_url),
+      );
+      const primaryUrl = getReleaseDownloadUrl(release);
+      const primaryLabel = hasDirectApk
+        ? isNightlyRelease(release)
+          ? "Download arm64 APK"
+          : "Download APK"
+        : "Open release on GitHub";
+      const primaryAttrs = hasDirectApk ? "" : ' target="_blank" rel="noopener"';
       const notesPanelId = `release-notes-panel-${index}`;
-      const notesSummaryId = `release-notes-summary-${index}`;
 
       return `
-        <article class="rounded-[2rem] border border-white/10 bg-gradient-to-br from-[#191919] to-[#111111] p-6 md:p-8 shadow-[0_24px_70px_rgba(0,0,0,0.35)]">
-          <div class="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
-            <div class="max-w-3xl">
-              <p class="text-[10px] font-bold tracking-[0.24em] uppercase text-gray-500">
-                ${releaseType} • ${publishedLabel}
+        <article class="rounded-2xl border border-white/10 bg-[#151515] p-5 sm:p-6 md:p-8">
+          <div class="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+            <div class="min-w-0 max-w-3xl">
+              <p class="text-xs text-gray-400">
+                <span class="font-medium text-gray-200">${releaseType}</span> · ${escapeHtml(publishedLabel)}
               </p>
-              <h3 class="mt-4 text-2xl md:text-3xl font-bold tracking-tight text-white text-balance">
+              <h3 class="mt-2 text-xl font-semibold tracking-tight text-white text-balance md:text-2xl">
                 ${escapeHtml(getReleaseTitle(release))}
               </h3>
-
-              <div class="mt-4 flex flex-wrap gap-2">
-                <span class="inline-flex items-center rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-bold tracking-[0.18em] uppercase text-gray-300">
-                  ${escapeHtml(release.tag_name)}
-                </span>
-                <span class="inline-flex items-center rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-bold tracking-[0.18em] uppercase text-gray-300">
-                  ${downloadCount} downloads
-                </span>
-                <span class="inline-flex items-center rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-bold tracking-[0.18em] uppercase text-gray-300">
-                  ${assetCount} assets
-                </span>
-              </div>
+              <p class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-gray-500 tabular-nums">
+                <span class="text-gray-300">${escapeHtml(tagDisplay)}</span>
+                <span aria-hidden="true">·</span>
+                <span>${downloadCountLabel(downloadTotal)}</span>
+                <span aria-hidden="true">·</span>
+                <span>${assetTotal} ${assetTotal === 1 ? "APK" : "APKs"}</span>
+              </p>
             </div>
 
-            <div class="flex flex-col sm:flex-row gap-3 xl:shrink-0">
+            <div class="flex flex-col gap-2.5 sm:flex-row lg:shrink-0">
               <a
-                href="${getReleaseDownloadUrl(release)}"
-                target="_blank"
-                rel="noopener"
-                class="inline-flex justify-center items-center rounded-xl bg-white text-black px-5 py-3 font-bold hover:bg-gray-200 transition-all active:scale-95"
+                href="${escapeHtml(primaryUrl)}"
+                ${primaryAttrs}
+                class="inline-flex items-center justify-center rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-black transition-colors hover:bg-gray-200"
               >
-                Download Build
+                ${primaryLabel}
               </a>
-              <a
-                href="${releaseHtmlUrl}"
+              ${
+                hasDirectApk
+                  ? `<a
+                href="${escapeHtml(releaseHtmlUrl)}"
                 target="_blank"
                 rel="noopener"
-                class="inline-flex justify-center items-center rounded-xl border border-white/15 bg-transparent text-white px-5 py-3 font-bold hover:bg-white/5 transition-all active:scale-95"
+                class="inline-flex items-center justify-center rounded-xl border border-white/15 px-4 py-2.5 text-xs font-medium text-gray-200 transition-colors hover:bg-white/5"
               >
                 View on GitHub
-              </a>
+              </a>`
+                  : ""
+              }
             </div>
           </div>
 
-          <details class="release-notes-disclosure group mt-6 border-t border-white/10 pt-6">
+          <details class="group mt-5 border-t border-white/10 pt-4">
             <summary
-              id="${notesSummaryId}"
               aria-controls="${notesPanelId}"
-              aria-expanded="false"
-              class="release-notes-summary flex cursor-pointer items-center justify-between font-semibold text-gray-300 hover:text-white transition-colors list-none select-none [&::-webkit-details-marker]:hidden"
+              class="flex cursor-pointer list-none items-center justify-between text-sm font-medium text-gray-300 select-none transition-colors hover:text-white [&::-webkit-details-marker]:hidden"
             >
-              <span class="text-[13px] tracking-[0.1em] uppercase">Release Notes</span>
-              <span class="release-notes-summary-icon transition-transform duration-300 group-open:rotate-180 bg-white/5 border border-white/10 p-1.5 rounded-full">
-                <svg fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18"><path d="M6 9l6 6 6-6"></path></svg>
-              </span>
+              <span>Release notes</span>
+              <svg class="text-gray-400 transition-transform duration-200 group-open:rotate-180" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
             </summary>
-            <div
-              id="${notesPanelId}"
-              role="region"
-              aria-labelledby="${notesSummaryId}"
-              class="release-notes-panel overflow-hidden"
-            >
-              <div class="release-notes-panel-inner mt-6">
-                ${renderReleaseBody(release.body)}
-              </div>
+            <div id="${notesPanelId}" class="mt-5">
+              ${renderReleaseBody(release.body)}
             </div>
           </details>
         </article>`;
     })
     .join("");
-
-  bindReleaseNotesDropdowns();
 }
 
-function bindReleaseNotesDropdowns(): void {
-  const disclosures = document.querySelectorAll<HTMLDetailsElement>(
-    ".release-notes-disclosure",
-  );
-
-  disclosures.forEach((disclosure) => {
-    if (disclosure.dataset.bound === "true") return;
-
-    const summary = disclosure.querySelector<HTMLElement>(".release-notes-summary");
-    const panel = disclosure.querySelector<HTMLElement>(".release-notes-panel");
-    const panelInner = disclosure.querySelector<HTMLElement>(
-      ".release-notes-panel-inner",
-    );
-    if (!summary || !panel || !panelInner) return;
-
-    disclosure.dataset.bound = "true";
-
-    summary.addEventListener("click", (event) => {
-      event.preventDefault();
-
-      if (disclosure.dataset.animating === "true") return;
-
-      if (disclosure.open) {
-        void collapseReleaseNotesDropdown(disclosure, summary, panel, panelInner);
-        return;
-      }
-
-      void expandReleaseNotesDropdown(disclosure, summary, panel, panelInner);
-    });
-  });
-}
-
-async function expandReleaseNotesDropdown(
-  disclosure: HTMLDetailsElement,
-  summary: HTMLElement,
-  panel: HTMLElement,
-  panelInner: HTMLElement,
-): Promise<void> {
-  disclosure.dataset.animating = "true";
-  summary.setAttribute("aria-expanded", "true");
-  disclosure.open = true;
-
-  panel.style.overflow = "hidden";
-  panel.style.height = "0px";
-  panelInner.style.opacity = "0";
-  panelInner.style.transform = "translateY(-12px)";
-
-  await new Promise<void>((resolve) => {
-    requestAnimationFrame(() => resolve());
-  });
-
-  const targetHeight = `${panel.scrollHeight}px`;
-
-  await Promise.allSettled([
-    animate(
-      panel,
-      { height: ["0px", targetHeight] },
-      { duration: 0.32, ease: DISCLOSURE_EASE },
-    ).finished,
-    animate(
-      panelInner,
-      { opacity: [0, 1], y: [-12, 0] },
-      { duration: 0.28, delay: 0.04, ease: DISCLOSURE_EASE },
-    ).finished,
-    animate(summary, { scale: [1, 0.985, 1] }, { duration: 0.22, ease: DISCLOSURE_EASE })
-      .finished,
-  ]);
-
-  panel.style.height = "";
-  panel.style.overflow = "";
-  panelInner.style.opacity = "";
-  panelInner.style.transform = "";
-  delete disclosure.dataset.animating;
-}
-
-async function collapseReleaseNotesDropdown(
-  disclosure: HTMLDetailsElement,
-  summary: HTMLElement,
-  panel: HTMLElement,
-  panelInner: HTMLElement,
-): Promise<void> {
-  disclosure.dataset.animating = "true";
-  summary.setAttribute("aria-expanded", "false");
-
-  panel.style.overflow = "hidden";
-  panel.style.height = `${panel.getBoundingClientRect().height}px`;
-
-  await new Promise<void>((resolve) => {
-    requestAnimationFrame(() => resolve());
-  });
-
-  const startHeight = `${panel.getBoundingClientRect().height}px`;
-
-  await Promise.allSettled([
-    animate(
-      panel,
-      { height: [startHeight, "0px"] },
-      { duration: 0.28, ease: DISCLOSURE_EASE },
-    ).finished,
-    animate(
-      panelInner,
-      { opacity: [1, 0], y: [0, -12] },
-      { duration: 0.2, ease: DISCLOSURE_EASE },
-    ).finished,
-    animate(summary, { scale: [1, 0.99, 1] }, { duration: 0.18, ease: DISCLOSURE_EASE })
-      .finished,
-  ]);
-
-  disclosure.open = false;
-  panel.style.height = "";
-  panel.style.overflow = "";
-  panelInner.style.opacity = "";
-  panelInner.style.transform = "";
-  delete disclosure.dataset.animating;
+function downloadCountLabel(count: number): string {
+  return `${formatCount(count)} ${count === 1 ? "APK download" : "APK downloads"}`;
 }
 
 function updateReleasePeriodButtons(period: ChartPeriod): void {
@@ -1433,13 +1350,7 @@ function updateReleasePeriodButtons(period: ChartPeriod): void {
 
   periodButtons.forEach((button) => {
     const isActive = button.dataset.releasePeriod === period;
-    button.classList.toggle("bg-white", isActive);
-    button.classList.toggle("text-black", isActive);
-    button.classList.toggle("border-white/30", isActive);
-    button.classList.toggle("shadow-[0_0_24px_rgba(255,255,255,0.16)]", isActive);
-    button.classList.toggle("bg-white/5", !isActive);
-    button.classList.toggle("text-gray-400", !isActive);
-    button.classList.toggle("border-white/10", !isActive);
+    button.setAttribute("aria-pressed", String(isActive));
   });
 }
 
@@ -1529,7 +1440,7 @@ function renderReleaseNotesAnalytics(
   setTextContent("release-downloads-range", getTimelineRangeLabel(releaseTimeline));
 
   renderTimelineChart("contributors-chart", contributorChartPoints, {
-    accentColor: "#34D399",
+    accentColor: "#E5E5E5",
     chartType: "line",
     emptyLabel: "Contributor history could not be loaded from GitHub.",
     unitLabel: "contributors",
@@ -1669,6 +1580,206 @@ async function fetchRepositoryInfo(): Promise<GitHubRepositoryInfo> {
   }
 }
 
+const utcDateTimeFormatter = new Intl.DateTimeFormat("en-US", {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+  timeZone: "UTC",
+});
+
+interface NightlyMetadata {
+  version: string | null;
+  commit: string | null;
+  builtRaw: string | null;
+  builtLabel: string | null;
+  sha256: string | null;
+}
+
+function parseNightlyMetadata(release: GitHubRelease): NightlyMetadata {
+  const body = release.body ?? "";
+  const match = (pattern: RegExp): string | null => {
+    const found = body.match(pattern);
+    return found?.[1]?.trim() ?? null;
+  };
+
+  const version =
+    match(/<!--\s*flick-canary-version:\s*([^\s>]+)\s*-->/i) ??
+    match(/^-\s+Version:\s*`?([^`\n]+?)`?\s*$/m);
+  const commit =
+    match(/<!--\s*flick-canary-commit:\s*([0-9a-fA-F]{7,40})\s*-->/i) ??
+    match(/^-\s+Commit:\s*`?([0-9a-fA-F]{7,40})`?\s*$/m);
+  const sha256 =
+    match(/^-\s+SHA-256:\s*`?([0-9a-fA-F]{64})`?\s*$/m)?.toLowerCase() ?? null;
+  const builtRaw = match(/^-\s+Built:\s*([^\n]+?)\s*$/m);
+  const builtTimestamp = builtRaw ? Date.parse(builtRaw) : Number.NaN;
+  const builtLabel = Number.isFinite(builtTimestamp)
+    ? utcDateTimeFormatter.format(builtTimestamp)
+    : null;
+
+  return { version, commit, builtRaw, builtLabel, sha256 };
+}
+
+function setLinkText(id: string, label: string): void {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const labelEl = el.querySelector<HTMLElement>("[data-btn-label]") ?? el;
+  labelEl.textContent = label;
+}
+
+function bindCopyChecksumButton(sha256: string | null): void {
+  const button = document.getElementById("nightly-copy-sha") as HTMLButtonElement | null;
+  if (!button) return;
+
+  button.disabled = !sha256;
+  button.onclick = null;
+  if (!sha256) return;
+
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(sha256);
+      button.textContent = "Copied";
+    } catch {
+      const code = document.getElementById("nightly-sha256");
+      const selection = window.getSelection();
+      if (code && selection) {
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      button.textContent = "Selected";
+    }
+    window.setTimeout(() => {
+      button.textContent = "Copy checksum";
+    }, 2000);
+  };
+}
+
+function renderAlternateApkLinks(
+  release: GitHubRelease | null,
+  primary: GitHubReleaseAsset | null,
+): void {
+  const container = document.getElementById("flick-card-alternate-downloads");
+  if (!container) return;
+
+  if (!release) {
+    container.textContent = "";
+    return;
+  }
+
+  const others = getReleaseApkAssets(release).filter((asset) => asset !== primary);
+  if (others.length === 0) {
+    container.textContent = "";
+    return;
+  }
+
+  container.innerHTML = `Also attached to this release: ${others
+    .filter((asset) => isGitHubUrl(asset.browser_download_url))
+    .map((asset) => {
+      const label = /universal/i.test(asset.name)
+        ? "universal APK"
+        : /arm64/i.test(asset.name)
+          ? "arm64-v8a APK"
+          : asset.name;
+      return `<a href="${escapeHtml(asset.browser_download_url)}" class="text-gray-200 underline decoration-white/30 underline-offset-4 hover:text-white">${escapeHtml(label)}</a> (${formatReleaseAssetSize(asset.size)})`;
+    })
+    .join(" · ")}`;
+}
+
+function renderNightlyDownloadState(releases: GitHubRelease[] | null): void {
+  const nightly = releases ? getNightlyRelease(releases) : null;
+  const releasePageUrl =
+    nightly?.html_url && isGitHubUrl(nightly.html_url)
+      ? nightly.html_url
+      : getReleasePageUrl(NIGHTLY_TAG);
+
+  const releaseLink = document.getElementById("nightly-release-link");
+  if (releaseLink) releaseLink.setAttribute("href", releasePageUrl);
+
+  const shaLink = document.getElementById("nightly-sha-link");
+  const shaSumsAsset = nightly?.assets?.find((asset) => asset.name === "SHA256SUMS");
+  const shaSumsUrl =
+    shaSumsAsset && isGitHubUrl(shaSumsAsset.browser_download_url)
+      ? shaSumsAsset.browser_download_url
+      : releasePageUrl;
+  if (shaLink) shaLink.setAttribute("href", shaSumsUrl);
+
+  if (!nightly) {
+    setTextContent("nightly-version-tag", "Build metadata unavailable");
+    setTextContent("nightly-size-tag", "arm64-v8a");
+    setTextContent(
+      "nightly-sha256",
+      "Download SHA256SUMS from the release page to verify the APK.",
+    );
+    bindCopyChecksumButton(null);
+    bindDownloadButton("nightly-download-btn", NIGHTLY_DIRECT_APK_FALLBACK_URL);
+    void renderDownloadQrCode(
+      "nightly-qr-code",
+      NIGHTLY_DIRECT_APK_FALLBACK_URL,
+      "Scan to download the latest Flick Nightly arm64 APK",
+    );
+    setTextContent(
+      "nightly-status",
+      "Could not load build details from GitHub. The download button uses the fixed canary APK URL on GitHub.",
+    );
+    return;
+  }
+
+  const metadata = parseNightlyMetadata(nightly);
+  const apkAsset = getNightlyApkAsset(nightly);
+  const downloadUrl =
+    apkAsset?.browser_download_url && isGitHubUrl(apkAsset.browser_download_url)
+      ? apkAsset.browser_download_url
+      : NIGHTLY_DIRECT_APK_FALLBACK_URL;
+
+  setTextContent("nightly-version-tag", metadata.version ?? nightly.tag_name);
+  setTextContent(
+    "nightly-size-tag",
+    `${formatReleaseAssetSize(apkAsset?.size)} · arm64-v8a`,
+  );
+  setTextContent(
+    "nightly-commit",
+    metadata.commit ? metadata.commit.slice(0, 12) : "See commit link on GitHub",
+  );
+  const commitEl = document.getElementById("nightly-commit");
+  if (commitEl && metadata.commit) commitEl.setAttribute("title", metadata.commit);
+
+  setTextContent("nightly-built", metadata.builtLabel ?? (metadata.builtRaw || "—"));
+  setTextContent(
+    "nightly-sha256",
+    metadata.sha256 ?? "Not found in release notes; verify with the SHA256SUMS file.",
+  );
+  bindCopyChecksumButton(metadata.sha256);
+
+  if (apkAsset) {
+    setLinkText("nightly-download-btn", "Download Nightly APK (arm64)");
+  } else {
+    setLinkText("nightly-download-btn", "Open Nightly release on GitHub");
+  }
+  bindDownloadButton("nightly-download-btn", downloadUrl);
+  void renderDownloadQrCode(
+    "nightly-qr-code",
+    downloadUrl,
+    `Scan to download Flick Nightly ${metadata.version ?? nightly.tag_name}`,
+  );
+
+  const publishedTs = getReleasePublishedTimestamp(nightly);
+  const publishedLabel = publishedTs > 0 ? fullDateFormatter.format(publishedTs) : null;
+  setTextContent(
+    "nightly-status",
+    [
+      publishedLabel ? `Published ${publishedLabel}` : null,
+      `${downloadCountLabel(getReleaseDownloadTotal(nightly))} so far`,
+      "Rolling tag: canary",
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  );
+}
+
 export async function fetchLatestRelease() {
   renderContributorCount();
   renderRepositoryStars();
@@ -1677,16 +1788,19 @@ export async function fetchLatestRelease() {
     versionLabel: string,
     downloadUrl: string,
     sizeLabel: string,
+    buttonLabel: string,
   ): void => {
     setTextContent("version-tag", versionLabel);
     setTextContent("flick-card-version-tag", versionLabel);
     setTextContent("flick-card-size-tag", sizeLabel);
+    setLinkText("download-btn", "Download Flick");
+    setLinkText("flick-card-download-btn", buttonLabel);
     bindDownloadButton("download-btn", downloadUrl);
     bindDownloadButton("flick-card-download-btn", downloadUrl);
     void renderDownloadQrCode(
       "flick-qr-code",
       downloadUrl,
-      `Scan to download Flick (${versionLabel})`,
+      `Scan to open Flick download: ${versionLabel}`,
     );
   };
 
@@ -1697,8 +1811,17 @@ export async function fetchLatestRelease() {
     "Scan to open Flick on the Play Store",
   );
 
-  renderFlickDownloadState("Latest release on GitHub", PLAY_STORE_URL, "Size pending");
-  hidePrereleaseCard();
+  renderFlickDownloadState(
+    "Latest GitHub release",
+    LATEST_RELEASE_URL,
+    "",
+    "Download from GitHub",
+  );
+  renderDownloadQrCode(
+    "nightly-qr-code",
+    NIGHTLY_DIRECT_APK_FALLBACK_URL,
+    "Scan to download the latest Flick Nightly arm64 APK",
+  );
 
   try {
     const [releases, repositoryInfo] = await Promise.all([
@@ -1712,50 +1835,30 @@ export async function fetchLatestRelease() {
     if (releases) {
       renderGitHubDownloadCount(releases);
     }
+
     if (latestRelease) {
-      renderFlickDownloadState(
-        `v${latestRelease.tag_name} • Android APK`,
-        getReleaseDownloadUrl(latestRelease),
-        formatReleaseAssetSize(getPrimaryReleaseAsset(latestRelease)?.size),
+      const asset = getRegularApkAsset(latestRelease);
+      const hasDirectApk = Boolean(
+        asset?.browser_download_url && isGitHubUrl(asset.browser_download_url),
       );
+      renderFlickDownloadState(
+        latestRelease.tag_name,
+        getReleaseDownloadUrl(latestRelease),
+        asset ? formatReleaseAssetSize(asset.size) : "APK asset not attached",
+        hasDirectApk ? "Download APK" : "Open release on GitHub",
+      );
+      renderAlternateApkLinks(latestRelease, asset);
+    } else {
+      renderAlternateApkLinks(null, null);
+      setTextContent("flick-card-version-tag", "Release list unavailable");
+      setTextContent("flick-card-size-tag", "Open GitHub releases for the latest file");
+      setLinkText("flick-card-download-btn", "Open GitHub releases");
     }
 
-    renderPrereleaseDownloadState(releases);
+    renderNightlyDownloadState(releases);
   } catch {
-    // Silently fail — fallback release links and QR codes stay active.
+    renderNightlyDownloadState(null);
   }
-}
-
-function renderPrereleaseDownloadState(releases: GitHubRelease[] | null): void {
-  if (!releases) return;
-
-  const preRelease = getPreRelease(releases);
-  if (!preRelease) {
-    hidePrereleaseCard();
-    return;
-  }
-
-  const downloadUrl = getReleaseDownloadUrl(preRelease);
-  showPrereleaseCard();
-
-  setTextContent("prerelease-version-tag", `v${preRelease.tag_name} • Android APK`);
-  setTextContent(
-    "prerelease-size-tag",
-    formatReleaseAssetSize(getPrimaryReleaseAsset(preRelease)?.size),
-  );
-
-  bindDownloadButton("prerelease-download-btn", downloadUrl);
-
-  const releaseLink = document.getElementById("prerelease-release-link");
-  if (releaseLink) {
-    releaseLink.setAttribute("href", getReleasePageUrl(preRelease.tag_name));
-  }
-
-  void renderDownloadQrCode(
-    "prerelease-qr-code",
-    downloadUrl,
-    `Scan to download Flick pre-release (v${preRelease.tag_name})`,
-  );
 }
 
 export async function initReleaseNotesPage() {
@@ -1817,7 +1920,7 @@ export async function initReleaseNotesPage() {
     setInnerHtml(
       "release-notes-list",
       `
-        <div class="rounded-[2rem] border border-white/10 bg-white/[0.03] p-6 md:p-8 text-gray-400">
+        <div class="rounded-2xl border border-white/10 bg-[#151515] p-6 text-sm text-gray-400">
           GitHub release notes could not be loaded right now.
         </div>`,
     );
@@ -1897,65 +2000,57 @@ async function fetchContributorStats(): Promise<GitHubContributorStats[]> {
 }
 
 export async function fetchContributors() {
+  const grid = document.getElementById("contributors-grid");
+
   try {
     const contributors = await fetchContributorList();
 
     renderContributorCount(contributors.length);
 
-    const grid = document.getElementById("contributors-grid");
     if (!grid) return;
+    if (contributors.length === 0) {
+      grid.innerHTML = `<p class="py-8 text-sm text-gray-500">No contributors listed yet.</p>`;
+      return;
+    }
 
     grid.innerHTML = contributors
       .map((c: GitHubContributor) => {
         const safeLogin = escapeHtml(c.login);
         const safeAvatarUrl = isGitHubUrl(c.avatar_url)
-          ? escapeHtml(`${c.avatar_url}&s=80`)
+          ? escapeHtml(`${c.avatar_url}&s=96`)
           : "";
-        const safeHtmlUrl = isGitHubUrl(c.html_url) ? escapeHtml(c.html_url) : "#";
+        const safeHtmlUrl = isGitHubUrl(c.html_url)
+          ? escapeHtml(c.html_url)
+          : `https://github.com/${REPO_OWNER}/${REPO_NAME}`;
 
         return `
         <a
           href="${safeHtmlUrl}"
           target="_blank"
           rel="noopener"
-          class="group flex flex-col items-center p-4 rounded-2xl border border-transparent hover:bg-[#1A1A1A] hover:border-white/5 transition-all duration-300 hover:-translate-y-1 w-28 sm:w-32 shrink-0"
+          class="flex w-28 shrink-0 flex-col items-center rounded-xl border border-white/10 bg-[#161616] p-4 transition-colors hover:border-white/20 sm:w-32"
         >
-          <div class="relative mb-3">
-            <img
-              src="${safeAvatarUrl}"
-              alt="${safeLogin}"
-              class="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover ring-2 ring-white/5 group-hover:ring-white/30 transition-all duration-300 relative z-10"
-            />
-            <div class="absolute inset-0 rounded-full bg-white/0 group-hover:shadow-[0_0_20px_rgba(255,255,255,0.15)] transition-all duration-300 z-0"></div>
-          </div>
-
-          <span class="text-xs sm:text-sm font-medium text-gray-400 group-hover:text-white transition-colors truncate w-full text-center tracking-tight">
+          <img
+            src="${safeAvatarUrl}"
+            alt="${safeLogin}"
+            width="56"
+            height="56"
+            loading="lazy"
+            decoding="async"
+            class="mb-3 h-14 w-14 rounded-full bg-white/5 object-cover"
+          />
+          <span class="w-full truncate text-center text-xs font-medium text-gray-200 sm:text-sm">
             ${safeLogin}
           </span>
-
-          <span class="text-[9px] sm:text-[10px] font-bold text-gray-600 uppercase tracking-widest mt-1 group-hover:text-gray-500 transition-colors">
-            ${c.contributions} commits
+          <span class="mt-1 text-[11px] text-gray-500 tabular-nums">
+            ${formatCount(c.contributions)} ${c.contributions === 1 ? "commit" : "commits"}
           </span>
         </a>`;
       })
       .join("");
-
-    const cards = Array.from(grid.children) as HTMLElement[];
-    cards.forEach((card) => {
-      card.style.opacity = "0";
-      card.style.transform = "translateY(20px) scale(0.9)";
-    });
-    animate(
-      cards,
-      { opacity: 1, y: 0, scale: 1 },
-      {
-        duration: 0.5,
-        delay: stagger(0.05, { startDelay: 0.1 }),
-        ease: [0.22, 1, 0.36, 1],
-      },
-    );
   } catch {
-    // Silently fail
+    if (!grid) return;
+    grid.innerHTML = `<p class="py-8 text-center text-sm text-gray-500">Contributor list could not be loaded. <a href="https://github.com/${REPO_OWNER}/${REPO_NAME}/graphs/contributors" target="_blank" rel="noopener" class="text-gray-200 underline decoration-white/30 underline-offset-4 hover:text-white">View contributors on GitHub</a></p>`;
   }
 }
 

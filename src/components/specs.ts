@@ -2,105 +2,63 @@ import { REPO_URL } from "../site";
 
 const BENCHMARK_URL = `${REPO_URL}/blob/main/docs/scanning_benchmark05092026.md`;
 
+const CODE_CLASS = "rounded bg-white/8 px-1.5 py-0.5 font-mono text-[11px] text-gray-200";
+
+function specItem(label: string, detail: string): string {
+  return `<li><strong class="font-medium text-gray-200">${label}:</strong> ${detail}</li>`;
+}
+
 export function Specs(): string {
   return `
-<section class="bg-[#101010] text-white py-24 relative z-20 border-t border-white/5">
-  <div class="max-w-7xl mx-auto px-6 lg:px-16">
-    
-    <div class="mb-16" data-animate="fade-up">
-      <h2 class="text-2xl md:text-3xl font-bold tracking-tight mb-4">Under the Hood</h2>
-      <p class="text-gray-400 text-lg max-w-2xl">
-        The granular details and architectural decisions that make Flick Player an audiophile-grade powerhouse.
+<section class="relative z-20 border-t border-white/5 bg-[#101010] py-20 text-white md:py-24">
+  <div class="mx-auto max-w-7xl px-6 lg:px-16">
+
+    <div class="mb-12" data-animate="fade-up">
+      <h2 class="mb-3 text-2xl font-semibold tracking-tight md:text-3xl">Under the hood</h2>
+      <p class="max-w-2xl text-base leading-relaxed text-gray-400 md:text-lg">
+        Output paths, DSP, library sources, and platform integrations.
       </p>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-16" data-animate-stagger="[data-animate-child]" data-animate-stagger-delay="0.15" data-animate-duration="0.6">
-      
+    <div class="grid grid-cols-1 gap-x-8 gap-y-12 md:grid-cols-2 lg:grid-cols-4" data-animate-stagger="[data-animate-child]" data-animate-stagger-delay="0.06">
+
       <div data-animate-child>
-        <h3 class="text-lg font-bold mb-6 tracking-wide text-white border-b border-white/10 pb-3">Audio Pipeline &amp; DSP</h3>
-        <ul class="space-y-4">
-          <li class="flex items-start text-sm text-gray-400 leading-relaxed">
-            <svg class="w-4 h-4 text-gray-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-            <span><strong>Rust Audio Engine:</strong> Custom UAC&nbsp;2.0 implementation for bit-perfect PCM and native DSD via isochronous USB transfers.</span>
-          </li>
-          <li class="flex items-start text-sm text-gray-400 leading-relaxed">
-            <svg class="w-4 h-4 text-gray-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-            <span><strong>DAP Bit-Perfect:</strong> Oboe/AAudio exclusive mode with device qualification for confirmed high-resolution internal DACs.</span>
-          </li>
-          <li class="flex items-start text-sm text-gray-400 leading-relaxed">
-            <svg class="w-4 h-4 text-gray-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-            <span><strong>31-Band EQ &amp; FX:</strong> Full 1/3-octave ISO equalizer with dynamics, spatial/time effects, and parametric band support.</span>
-          </li>
-          <li class="flex items-start text-sm text-gray-400 leading-relaxed">
-            <svg class="w-4 h-4 text-gray-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-            <span><strong>Gapless &amp; Crossfade:</strong> Configurable crossfade and gapless transitions. DSD DoP/DSD transport via I32 integer streams.</span>
-          </li>
+        <h3 class="mb-5 border-b border-white/10 pb-3 text-base font-semibold text-white">Audio pipeline &amp; DSP</h3>
+        <ul class="space-y-4 text-sm leading-relaxed text-gray-400">
+          ${specItem("Direct USB DAC", "UAC 2.0 isochronous output for unaltered 16/24-bit PCM and DSD without software resampling. Clock, payload, and transport status are checked at runtime; source-to-wire byte identity is not measured.")}
+          ${specItem("DAP output", "Oboe/AAudio exclusive mode with device qualification, falling back to the Android audio pipeline where exclusive mode is unavailable.")}
+          ${specItem("DSP chain", "31-band parametric EQ, compressor/limiter, convolution reverb from impulse response files, and preamp control.")}
+          ${specItem("Playback", "Gapless playback, configurable crossfade, and DSD DoP or native transport on supported DACs.")}
         </ul>
       </div>
 
       <div data-animate-child>
-        <h3 class="text-lg font-bold mb-6 tracking-wide text-white border-b border-white/10 pb-3">Library &amp; Metadata</h3>
-        <ul class="space-y-4">
-          <li class="flex items-start text-sm text-gray-400 leading-relaxed">
-            <svg class="w-4 h-4 text-gray-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-            <span><strong>MediaStore Sync:</strong> Differential database sync <a href="${BENCHMARK_URL}" target="_blank" rel="noopener" class="text-gray-300 underline decoration-gray-500 underline-offset-4 hover:text-white hover:decoration-white">~34× faster</a> than filesystem walk, with background change observer.</span>
-          </li>
-          <li class="flex items-start text-sm text-gray-400 leading-relaxed">
-            <svg class="w-4 h-4 text-gray-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-            <span><strong>Deep Metadata:</strong> ID3, Vorbis, and DSD tag extraction via <code class="bg-white/10 px-1 py-0.5 rounded text-[11px]">lofty</code>, <code class="bg-white/10 px-1 py-0.5 rounded text-[11px]">dsf-meta</code>, and <code class="bg-white/10 px-1 py-0.5 rounded text-[11px]">dff-meta</code>.</span>
-          </li>
-          <li class="flex items-start text-sm text-gray-400 leading-relaxed">
-            <svg class="w-4 h-4 text-gray-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-            <span><strong>Album Art Import:</strong> Search and import from MusicBrainz, iTunes, and Deezer. Rip log metadata and CUE sheet support.</span>
-          </li>
-          <li class="flex items-start text-sm text-gray-400 leading-relaxed">
-            <svg class="w-4 h-4 text-gray-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-            <span><strong>Metadata Editor:</strong> Full tag editing (title, artist, album, year, genre, track) via Rust backend with SAF file writing.</span>
-          </li>
+        <h3 class="mb-5 border-b border-white/10 pb-3 text-base font-semibold text-white">Library &amp; metadata</h3>
+        <ul class="space-y-4 text-sm leading-relaxed text-gray-400">
+          ${specItem("Local library", `Differential MediaStore sync with <a href="${BENCHMARK_URL}" target="_blank" rel="noopener" class="text-gray-200 underline decoration-white/30 underline-offset-4 hover:text-white">~34× faster</a> benchmark result on a HiBy R4, plus SAF access to removable storage.`)}
+          ${specItem("Network sources", "Subsonic, Jellyfin/Emby, WebDAV, UPnP/DLNA, and SMB servers.")}
+          ${specItem("Tags &amp; artwork", `Tag reading through <code class="${CODE_CLASS}">lofty</code> and DSD metadata parsers; artwork lookup via MusicBrainz, iTunes, and Deezer.`)}
+          ${specItem("Metadata tools", "Tag writeback with SAF file access, CUE sheet and EAC rip log support, and duplicate detection.")}
         </ul>
       </div>
 
       <div data-animate-child>
-        <h3 class="text-lg font-bold mb-6 tracking-wide text-white border-b border-white/10 pb-3">Interface &amp; Interaction</h3>
-        <ul class="space-y-4">
-          <li class="flex items-start text-sm text-gray-400 leading-relaxed">
-            <svg class="w-4 h-4 text-gray-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-            <span><strong>Adaptive Theming:</strong> Dynamic color extraction from album art with glassmorphism design and 120&nbsp;Hz responsiveness.</span>
-          </li>
-          <li class="flex items-start text-sm text-gray-400 leading-relaxed">
-            <svg class="w-4 h-4 text-gray-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-            <span><strong>Queue &amp; Multi-Select:</strong> Drag-to-reorder queue, batch actions for queue/favorite, and swipe-to-dismiss.</span>
-          </li>
-          <li class="flex items-start text-sm text-gray-400 leading-relaxed">
-            <svg class="w-4 h-4 text-gray-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-            <span><strong>Immersive Full View:</strong> Full-bleed album art with auto-hiding controls and vinyl disc morph animation.</span>
-          </li>
-          <li class="flex items-start text-sm text-gray-400 leading-relaxed">
-            <svg class="w-4 h-4 text-gray-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-            <span><strong>Customizable Layout:</strong> Reorderable bottom nav, configurable player action buttons, and fast-index scroll overlay.</span>
-          </li>
+        <h3 class="mb-5 border-b border-white/10 pb-3 text-base font-semibold text-white">Interface &amp; interaction</h3>
+        <ul class="space-y-4 text-sm leading-relaxed text-gray-400">
+          ${specItem("Adaptive theming", "Colors derived from album art, with support for high-refresh-rate displays.")}
+          ${specItem("Queue &amp; layout", "Drag-to-reorder queue, multi-select actions, reorderable bottom navigation, and configurable player buttons.")}
+          ${specItem("Player views", "Waveform seekbar, six-style FFT visualizer, vinyl disc and CD player animations, and full-bleed artwork.")}
+          ${specItem("Lyrics &amp; languages", "Synced lyrics with offline romanization and a timestamp editor, plus a searchable interface language picker.")}
         </ul>
       </div>
 
       <div data-animate-child>
-        <h3 class="text-lg font-bold mb-6 tracking-wide text-white border-b border-white/10 pb-3">Ecosystem &amp; Extras</h3>
-        <ul class="space-y-4">
-          <li class="flex items-start text-sm text-gray-400 leading-relaxed">
-            <svg class="w-4 h-4 text-gray-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-            <span><strong>Moss Ecosystem:</strong> Cross-app playback handoff with Locker. Shared Last.fm scrobbling, theming, and library scanning infrastructure.</span>
-          </li>
-          <li class="flex items-start text-sm text-gray-400 leading-relaxed">
-            <svg class="w-4 h-4 text-gray-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-            <span><strong>Flick Replay:</strong> Listening recaps with hero cards, ranked posters, and gallery export across daily to yearly ranges.</span>
-          </li>
-          <li class="flex items-start text-sm text-gray-400 leading-relaxed">
-            <svg class="w-4 h-4 text-gray-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-            <span><strong>Home Widgets:</strong> Mini player and flagship Android widgets with theme support, working even when the app is killed.</span>
-          </li>
-          <li class="flex items-start text-sm text-gray-400 leading-relaxed">
-            <svg class="w-4 h-4 text-gray-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-            <span><strong>Milestone Tracking:</strong> Achievement milestones for songs played and listening time, with celebration cards and trophy case.</span>
-          </li>
+        <h3 class="mb-5 border-b border-white/10 pb-3 text-base font-semibold text-white">Platform &amp; ecosystem</h3>
+        <ul class="space-y-4 text-sm leading-relaxed text-gray-400">
+          ${specItem("Latch handoff", 'Receives local playback handoffs from <a href="https://github.com/moss-apps/Latch" target="_blank" rel="noopener" class="text-gray-200 underline decoration-white/30 underline-offset-4 hover:text-white">Latch</a>, another open-source Moss app.')}
+          ${specItem("Android Auto &amp; App Router", "Available in the GitHub full build and Nightly (experimental). App Router can route other apps to a USB DAC at 48&nbsp;kHz/16-bit.")}
+          ${specItem("Home widgets", "Mini, compact, and full-size Android widgets, plus a Replay widget.")}
+          ${specItem("Replay &amp; milestones", "Daily-to-yearly listening recaps with image export, milestone badges, and trophy cards.")}
         </ul>
       </div>
 

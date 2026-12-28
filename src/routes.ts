@@ -23,23 +23,23 @@ export const ROUTES: readonly RouteMeta[] = [
   {
     route: "home",
     path: "/",
-    title: "Flick — Bit-Perfect Audiophile Music Player",
+    title: "Flick — Android Music Player with a Rust Audio Engine",
     description:
-      "Flick is a high-performance audiophile music player for Android, built with Flutter and Rust. Bit-perfect PCM and native DSD via UAC 2.0 DACs, with DAP bit-perfect through Oboe/AAudio exclusive mode.",
+      "Open-source music player for Android with a Rust audio engine. Direct UAC 2.0 USB DAC output for PCM, native DSD, and DoP, plus Oboe/AAudio hi-res playback on supported DAPs.",
   },
   {
     route: "downloads",
     path: "/downloads",
-    title: "Download Flick — Latest Android APK & Releases",
+    title: "Download Flick — Android APK, Google Play & Nightly",
     description:
-      "Download the latest Flick release for Android — a bit-perfect audiophile music player APK. Get bit-perfect PCM and native DSD playback through UAC 2.0 DACs.",
+      "Download the latest Flick release APK for Android, install from Google Play, or try Flick Nightly test builds with version, commit, and SHA-256 checksum details.",
   },
   {
     route: "release-notes",
     path: "/release-notes",
-    title: "Flick Release Notes — Changelog & Updates",
+    title: "Flick Release Notes — Changelog & Download Trends",
     description:
-      "Flick release notes and changelog. Track every update to the bit-perfect audiophile Android music player — new features, fixes, and contributors per release.",
+      "Changelogs and download trends for Flick for Android, including tagged GitHub releases and rolling Flick Nightly builds.",
   },
   {
     route: "supported-dacs",
@@ -53,7 +53,7 @@ export const ROUTES: readonly RouteMeta[] = [
     path: "/faq",
     title: "Frequently Asked Questions — Flick",
     description:
-      "Answers about bit-perfect playback, supported DACs, DSD, Play Store versus APK builds, privacy, and building Flick from source.",
+      "Answers about bit-perfect playback, supported DACs, DSD, Play Store versus GitHub APK builds, Flick Nightly, privacy, and building from source.",
   },
   {
     route: "community",
@@ -65,9 +65,9 @@ export const ROUTES: readonly RouteMeta[] = [
   {
     route: "about",
     path: "/about",
-    title: "About Flick — Moss",
+    title: "About Flick — Moss Laboratories",
     description:
-      "Flick is an open-source audiophile music player for Android, built by Moss with Flutter and Rust.",
+      "Flick is an open-source Android music player made by Moss Laboratories and Flick Contributors with Flutter and Rust.",
   },
   {
     route: "privacy",
