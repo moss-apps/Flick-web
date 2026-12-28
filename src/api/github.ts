@@ -6,6 +6,9 @@ const QR_CODE_SIZE = 160;
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 const API_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const CONTRIBUTOR_STATS_RETRY_MS = 700;
+const CONTRIBUTOR_PAGE_SIZE = 100;
+const MAX_CONTRIBUTOR_PAGES = 10;
+const CONTRIBUTOR_CACHE_KEY = "flick-api-contributors-v2";
 
 async function githubApiFetch(path: string, qs?: string): Promise<Response> {
   const params = new URLSearchParams({ path });
@@ -75,6 +78,19 @@ interface GitHubContributor {
   html_url: string;
   login: string;
 }
+
+type ContributorCollageDensity = "xl" | "lg" | "md" | "sm" | "xs";
+
+const CONTRIBUTOR_COLLAGE_SIZES: Record<
+  ContributorCollageDensity,
+  { mobile: number; desktop: number }
+> = {
+  xl: { mobile: 56, desktop: 88 },
+  lg: { mobile: 48, desktop: 72 },
+  md: { mobile: 40, desktop: 56 },
+  sm: { mobile: 36, desktop: 44 },
+  xs: { mobile: 32, desktop: 36 },
+};
 
 interface GitHubContributorWeek {
   c?: number;
@@ -1930,21 +1946,35 @@ export async function initReleaseNotesPage() {
 async function fetchContributorList(): Promise<GitHubContributor[]> {
   if (!contributorCachePromise) {
     contributorCachePromise = (async () => {
-      const cached = readApiCache<GitHubContributor[]>("flick-api-contributors");
+      const cached = readApiCache<GitHubContributor[]>(CONTRIBUTOR_CACHE_KEY);
       if (cached) return cached;
 
-      const res = await githubApiFetch(`/repos/${REPO_OWNER}/${REPO_NAME}/contributors`);
-      if (!res.ok) {
-        throw new Error(`GitHub contributors request failed with status ${res.status}`);
+      const contributors: GitHubContributor[] = [];
+
+      for (let page = 1; page <= MAX_CONTRIBUTOR_PAGES; page += 1) {
+        const res = await githubApiFetch(
+          `/repos/${REPO_OWNER}/${REPO_NAME}/contributors`,
+          `per_page=${CONTRIBUTOR_PAGE_SIZE}&page=${page}`,
+        );
+        if (!res.ok) {
+          throw new Error(`GitHub contributors request failed with status ${res.status}`);
+        }
+
+        const data = await res.json();
+        if (!Array.isArray(data)) {
+          throw new Error("GitHub contributors response was not an array");
+        }
+
+        const pageContributors = data as GitHubContributor[];
+        contributors.push(...pageContributors);
+
+        if (pageContributors.length < CONTRIBUTOR_PAGE_SIZE) break;
       }
 
-      const data = await res.json();
-      if (!Array.isArray(data)) {
-        throw new Error("GitHub contributors response was not an array");
-      }
-
-      const contributors = data as GitHubContributor[];
-      writeApiCache("flick-api-contributors", contributors);
+      contributors.sort(
+        (a, b) => b.contributions - a.contributions || a.login.localeCompare(b.login),
+      );
+      writeApiCache(CONTRIBUTOR_CACHE_KEY, contributors);
       return contributors;
     })().catch((error) => {
       contributorCachePromise = null;
@@ -1999,6 +2029,55 @@ async function fetchContributorStats(): Promise<GitHubContributorStats[]> {
   return contributorStatsCachePromise;
 }
 
+function getContributorCollageDensity(count: number): ContributorCollageDensity {
+  if (count <= 10) return "xl";
+  if (count <= 25) return "lg";
+  if (count <= 50) return "md";
+  if (count <= 100) return "sm";
+  return "xs";
+}
+
+function contributorAvatarUrl(rawAvatarUrl: string, size: number): string {
+  if (!isGitHubUrl(rawAvatarUrl)) return "";
+  const avatarUrl = parseExternalHttpsUrl(rawAvatarUrl);
+  if (!avatarUrl) return "";
+  avatarUrl.searchParams.set("s", String(size));
+  return avatarUrl.toString();
+}
+
+function renderContributorAvatar(
+  contributor: GitHubContributor,
+  density: ContributorCollageDensity,
+): string {
+  const { mobile, desktop } = CONTRIBUTOR_COLLAGE_SIZES[density];
+  const pixelSizes = Array.from(new Set([mobile, desktop, mobile * 2, desktop * 2])).sort(
+    (a, b) => a - b,
+  );
+  const sources = pixelSizes.flatMap((size) => {
+    const url = contributorAvatarUrl(contributor.avatar_url, size);
+    return url ? [{ size, url }] : [];
+  });
+
+  if (sources.length === 0) {
+    return `<span class="contributors-collage__avatar contributors-collage__avatar--fallback" aria-hidden="true"></span>`;
+  }
+
+  const largestSource = sources[sources.length - 1];
+  const srcset = sources.map(({ size, url }) => `${escapeHtml(url)} ${size}w`).join(", ");
+
+  return `<img
+    src="${escapeHtml(largestSource.url)}"
+    srcset="${srcset}"
+    sizes="(min-width: 640px) ${desktop}px, ${mobile}px"
+    alt=""
+    width="${desktop}"
+    height="${desktop}"
+    loading="lazy"
+    decoding="async"
+    class="contributors-collage__avatar"
+  />`;
+}
+
 export async function fetchContributors() {
   const grid = document.getElementById("contributors-grid");
 
@@ -2008,49 +2087,40 @@ export async function fetchContributors() {
     renderContributorCount(contributors.length);
 
     if (!grid) return;
+    grid.setAttribute("aria-busy", "false");
+
     if (contributors.length === 0) {
-      grid.innerHTML = `<p class="py-8 text-sm text-gray-500">No contributors listed yet.</p>`;
+      grid.removeAttribute("data-density");
+      grid.innerHTML = `<p class="contributors-collage__status">No contributors listed yet.</p>`;
       return;
     }
 
+    const density = getContributorCollageDensity(contributors.length);
+    grid.dataset.density = density;
     grid.innerHTML = contributors
-      .map((c: GitHubContributor) => {
-        const safeLogin = escapeHtml(c.login);
-        const safeAvatarUrl = isGitHubUrl(c.avatar_url)
-          ? escapeHtml(`${c.avatar_url}&s=96`)
-          : "";
-        const safeHtmlUrl = isGitHubUrl(c.html_url)
-          ? escapeHtml(c.html_url)
+      .map((contributor: GitHubContributor) => {
+        const safeLogin = escapeHtml(contributor.login);
+        const safeHtmlUrl = isGitHubUrl(contributor.html_url)
+          ? escapeHtml(contributor.html_url)
           : `https://github.com/${REPO_OWNER}/${REPO_NAME}`;
+        const contributionsLabel = `${formatCount(contributor.contributions)} ${
+          contributor.contributions === 1 ? "contribution" : "contributions"
+        }`;
 
-        return `
-        <a
+        return `<a
           href="${safeHtmlUrl}"
           target="_blank"
-          rel="noopener"
-          class="flex w-28 shrink-0 flex-col items-center rounded-xl border border-white/10 bg-[#161616] p-4 transition-colors hover:border-white/20 sm:w-32"
-        >
-          <img
-            src="${safeAvatarUrl}"
-            alt="${safeLogin}"
-            width="56"
-            height="56"
-            loading="lazy"
-            decoding="async"
-            class="mb-3 h-14 w-14 rounded-full bg-white/5 object-cover"
-          />
-          <span class="w-full truncate text-center text-xs font-medium text-gray-200 sm:text-sm">
-            ${safeLogin}
-          </span>
-          <span class="mt-1 text-[11px] text-gray-500 tabular-nums">
-            ${formatCount(c.contributions)} ${c.contributions === 1 ? "commit" : "commits"}
-          </span>
-        </a>`;
+          rel="noopener noreferrer"
+          aria-label="${safeLogin}, ${contributionsLabel} on GitHub"
+          class="contributors-collage__item"
+        >${renderContributorAvatar(contributor, density)}</a>`;
       })
       .join("");
   } catch {
     if (!grid) return;
-    grid.innerHTML = `<p class="py-8 text-center text-sm text-gray-500">Contributor list could not be loaded. <a href="https://github.com/${REPO_OWNER}/${REPO_NAME}/graphs/contributors" target="_blank" rel="noopener" class="text-gray-200 underline decoration-white/30 underline-offset-4 hover:text-white">View contributors on GitHub</a></p>`;
+    grid.setAttribute("aria-busy", "false");
+    grid.removeAttribute("data-density");
+    grid.innerHTML = `<p class="contributors-collage__status">Contributor list could not be loaded. <a href="https://github.com/${REPO_OWNER}/${REPO_NAME}/graphs/contributors" target="_blank" rel="noopener" class="text-gray-200 underline decoration-white/30 underline-offset-4 hover:text-white">View contributors on GitHub</a></p>`;
   }
 }
 
