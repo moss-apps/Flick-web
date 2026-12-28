@@ -65,7 +65,7 @@ function nativeSection(entries: NativeEntry[]): string {
       (entry) => `
       <h3>${esc(entry.name)} — ${esc(entry.license)}</h3>
       <p><a href="${entry.url}" target="_blank" rel="noopener">Project source</a></p>
-      <pre class="license-text"><code>${esc(entry.text)}</code></pre>`,
+      <pre class="license-text" tabindex="0"><code>${esc(entry.text)}</code></pre>`,
     )
     .join("");
 }
@@ -87,7 +87,7 @@ export function LicensesPage(): string {
         ${esc(data.app.license)} License. The full source is available at
         <a href="${REPO_URL}" target="_blank" rel="noopener">${esc(REPO_URL)}</a>.
       </p>
-      <pre class="license-text"><code>${esc(data.app.text)}</code></pre>
+      <pre class="license-text" tabindex="0"><code>${esc(data.app.text)}</code></pre>
 
       <h2>Bundled Native Libraries</h2>
       <p>

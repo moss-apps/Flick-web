@@ -29,10 +29,12 @@ Android app; machine-readable contact details are published at
 - **Content Security Policy**: `default-src 'self'` with scripts, styles and
   fonts restricted to the origin, `object-src 'none'`, `frame-ancestors
 'none'`, `base-uri 'self'`. Markup contains no inline event handlers.
-- **GitHub proxy**: GET only; method, path and query allowlists; known scraper
+- **GitHub proxy**: GET only; reads allowlisted public `moss-apps/Flick`
+  endpoints without credentials or redirects; numeric pagination; known scraper
   and bot user agents blocked; per-IP rate limit (60 requests/minute, 429 with
   `Retry-After`); 8-second upstream timeout; CORS locked to
-  `https://flick-player.site`; optional `GITHUB_TOKEN` used server-side only.
+  `https://flick-player.site`. The optional `GITHUB_TOKEN` is used only by the
+  build-time Atom feed.
 - **Output handling**: all GitHub-sourced strings are HTML-escaped and URLs
   are validated before rendering (contributor avatars, release assets, release
   notes).

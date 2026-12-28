@@ -7,13 +7,13 @@ export function TermsPage(): string {
     title: "Terms of Use",
     intro:
       "Short version: Flick is free, open-source software provided as-is, and this website is a static information page. Here are the details.",
-    updated: "September 25, 2026",
+    updated: "December 28, 2026",
     children: `
       <h2>1. Agreement</h2>
       <p>
         These Terms of Use ("Terms") apply to <strong>flick-player.site</strong> (the "Website")
         and to the <strong>Flick Player</strong> application (the "App"), both provided by
-        <strong>Moss</strong> ("we", "us", or "our"). By using the Website or the App, you agree to
+        <strong>Moss Laboratories and Flick Contributors</strong> ("we", "us", or "our"). By using the Website or the App, you agree to
         these Terms. If you do not agree, do not use them.
       </p>
 
@@ -32,7 +32,7 @@ export function TermsPage(): string {
 
       <h2>3. Trademarks and Branding</h2>
       <p>
-        "Flick", the Flick name and logo, and "Moss" are project and brand identifiers. The MIT
+        "Flick", the Flick name and logo, and "Moss" and "Moss Laboratories" are project and brand identifiers. The MIT
         License covers the source code; it does not grant permission to use these names or logos in
         a way that suggests endorsement of modified builds or derivative products. Forks are
         welcome, but please do not present them as official Flick releases.
@@ -49,9 +49,10 @@ export function TermsPage(): string {
       <h2>5. Third-Party Services and Links</h2>
       <p>
         The Website and the App link to or interact with third-party services, including GitHub,
-        Google Play, Last.fm, MusicBrainz, Cover Art Archive, iTunes, and Deezer. Those services
-        have their own terms and privacy policies. We are not responsible for third-party content,
-        availability, or practices.
+        Google Play, Last.fm, ListenBrainz, MusicBrainz, Cover Art Archive, iTunes/Apple Music,
+        Deezer, LRCLIB, lyrics.ovh, Better Lyrics (KuGou and QQ Music), Discord, and any network
+        music servers you connect. Those services have their own terms and privacy policies. We
+        are not responsible for third-party content, availability, or practices.
       </p>
       <p>
         Google Play distribution is additionally governed by Google's terms. If you install the App

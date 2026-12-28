@@ -12,18 +12,18 @@ time.
 All routes are defined once in `src/routes.ts` — it drives navigation,
 prerendering, SEO metadata and the sitemap.
 
-| Route             | Content                                   |
-| ----------------- | ----------------------------------------- |
-| `/`               | Hero, features, specs, contributors       |
-| `/downloads`      | Release downloads, QR code, stats         |
-| `/release-notes`  | Full release history from GitHub          |
-| `/supported-dacs` | USB DAC and DAP compatibility list        |
-| `/faq`            | Frequently asked questions                |
-| `/community`      | Contributing guide and project principles |
-| `/about`          | Project background and architecture docs  |
-| `/privacy`        | Privacy policy                            |
-| `/terms`          | Terms of use                              |
-| `/licenses`       | Open source license inventory             |
+| Route             | Content                                                |
+| ----------------- | ------------------------------------------------------ |
+| `/`               | Hero, features, specs, contributors                    |
+| `/downloads`      | Release APK, Google Play, QR codes, and Nightly builds |
+| `/release-notes`  | Release notes, trends, and full GitHub history         |
+| `/supported-dacs` | USB DAC and DAP compatibility list                     |
+| `/faq`            | Frequently asked questions                             |
+| `/community`      | Contributing guide and project principles              |
+| `/about`          | Project background and architecture docs               |
+| `/privacy`        | Privacy policy                                         |
+| `/terms`          | Terms of use                                           |
+| `/licenses`       | Open source license inventory                          |
 
 Unknown paths serve a prerendered, `noindex` 404 page. Platform errors fall
 back to `public/500.html`.
@@ -35,9 +35,8 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
-Optionally copy `.env.example` to `.env` and set `GITHUB_TOKEN` to raise GitHub
-API rate limits during builds. The token is only used server-side (proxy and
-build-time feed generation) and is never shipped to the client.
+Optionally set a read-only `GITHUB_TOKEN` in the build environment to raise
+GitHub API rate limits for Atom feed generation.
 
 ## Scripts
 
@@ -80,9 +79,10 @@ public/              Static assets, 500 page, robots.txt, security.txt
 ### Data and proxy
 
 The site reads releases, contributors and commit data from GitHub through
-`api/github-proxy.ts`. The proxy is GET-only, validates paths and query
-parameters against allowlists, blocks known scrapers, applies a per-IP rate
-limit and locks CORS to the production origin. Responses are cached in
+`api/github-proxy.ts`. The GET-only proxy serves public data from
+`moss-apps/Flick` and accepts only numeric pagination parameters. It blocks
+known scrapers, applies a per-IP rate limit and restricts cross-origin
+browser access. Successful responses are cached by the CDN and in
 `localStorage` for 10 minutes to keep API traffic low.
 
 ### Build-time generation

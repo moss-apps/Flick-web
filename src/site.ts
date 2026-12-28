@@ -1,6 +1,6 @@
 export const SITE_ORIGIN = "https://flick-player.site";
 export const SITE_NAME = "Flick";
-export const SITE_AUTHOR = "Moss";
+export const SITE_AUTHOR = "Moss Laboratories";
 export const CONTACT_EMAIL = "moss_apps@proton.me";
 
 export const REPO_OWNER = "moss-apps";

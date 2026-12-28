@@ -3,11 +3,12 @@ import type { AppRoute } from "../routes";
 import { REPO_URL } from "../site";
 
 let hasBoundNavbarScroll = false;
+let mobileNavAbortController: AbortController | null = null;
 
 function getRouteLinkClasses(isActive: boolean): string {
   return isActive
-    ? "bg-white text-black shadow-[0_0_18px_rgba(255,255,255,0.2)]"
-    : "text-gray-400 hover:text-white hover:bg-white/8";
+    ? "bg-white text-black"
+    : "text-gray-400 hover:bg-white/5 hover:text-white";
 }
 
 function routeLink(href: string, label: string, isActive: boolean): string {
@@ -15,7 +16,7 @@ function routeLink(href: string, label: string, isActive: boolean): string {
     <a
       href="${href}"
       ${isActive ? 'aria-current="page"' : ""}
-      class="inline-flex items-center justify-center rounded-full px-3 py-2 text-[11px] md:text-xs font-bold tracking-[0.18em] uppercase transition-all ${getRouteLinkClasses(isActive)}"
+      class="inline-flex items-center justify-center rounded-lg px-3 py-2 text-xs font-medium transition-colors md:text-[13px] ${getRouteLinkClasses(isActive)}"
     >
       ${label}
     </a>
@@ -33,32 +34,32 @@ function getRouteLinks(currentRoute: AppRoute): string {
 
 export function Navbar(currentRoute: AppRoute = "home"): string {
   return `
-<nav id="main-nav" class="fixed top-0 left-0 w-full px-4 sm:px-6 md:px-8 lg:px-16 py-4 md:py-6 z-50 transition-all duration-300">
+<nav id="main-nav" class="fixed top-0 left-0 z-50 w-full border-b border-transparent px-4 py-3.5 transition-colors duration-200 sm:px-6 md:px-8 lg:px-16">
   <div class="flex items-center justify-between gap-3">
-    <div class="flex items-center gap-3 md:gap-5">
-      <a href="/" class="flex items-center gap-3">
-        <img src="${flicklogo}" alt="Flick Logo" class="h-8 w-8 md:h-10 md:w-10 opacity-90">
-        <span class="hidden sm:block text-white font-semibold tracking-wide">Flick</span>
+    <div class="flex items-center gap-6">
+      <a href="/" class="flex items-center gap-2.5">
+        <img src="${flicklogo}" alt="" width="32" height="32" class="h-8 w-8 opacity-90">
+        <span class="text-base font-semibold tracking-wide text-white">Flick</span>
       </a>
 
-      <div class="hidden md:flex items-center gap-1 rounded-full border border-white/10 bg-[#171717]/85 p-1 backdrop-blur-xl shadow-[0_0_20px_rgba(0,0,0,0.25)]">
+      <div class="hidden items-center gap-1 rounded-xl border border-white/10 bg-[#161616] p-1 md:flex">
         ${getRouteLinks(currentRoute)}
       </div>
     </div>
 
-    <div class="flex items-center gap-3">
+    <div class="flex items-center gap-2.5">
       <a
         href="${REPO_URL}"
         target="_blank"
         rel="noopener"
-        class="hidden md:inline-flex items-center gap-2 px-3 py-1.5 md:px-5 md:py-2 rounded-full bg-[#2A2A2A]/80 backdrop-blur-md border border-white/20 shadow-[0_0_15px_rgba(255,255,255,0.25)] hover:shadow-[0_0_25px_rgba(255,255,255,0.45)] hover:bg-[#333333] transition-all cursor-pointer"
+        title="Flick on GitHub"
+        class="hidden items-center gap-2.5 rounded-xl border border-white/12 bg-[#171717] px-3.5 py-2 text-xs text-gray-200 transition-colors hover:border-white/20 hover:bg-[#202020] md:inline-flex"
       >
-        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" class="text-white">
-          <path d="M23.546 10.93L13.067.452c-.604-.603-1.582-.603-2.188 0L8.708 2.627l2.76 2.76c.645-.215 1.379-.07 1.889.441.516.515.658 1.258.438 1.9l2.775 2.774c.645-.215 1.383-.068 1.893.442.708.708.708 1.853 0 2.56-.708.708-1.853.708-2.56 0-.504-.504-.649-1.241-.448-1.89L12.8 8.78v5.535c.22.215.353.5.353.805 0 .708-.542 1.277-1.233 1.277-.692 0-1.233-.569-1.233-1.277 0-.304.133-.59.353-.805V8.718c-.22-.215-.353-.5-.353-.805 0-.336.142-.642.368-.85L8.436 4.442 1.452 11.426c-.603.604-.603 1.586 0 2.189l10.48 10.48c.603.605 1.585.605 2.188 0l9.426-9.425c.605-.604.605-1.585 0-2.19z"/>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4 text-white" aria-hidden="true">
+          <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
         </svg>
-        <span id="nav-version-tag" class="text-white font-medium text-[13px] md:text-[15px] tracking-wide mt-[1px]">
-          ...
-        </span>
+        <span class="font-medium text-white">GitHub</span>
+        <span id="nav-version-tag" title="Latest commit on main" class="font-mono text-[11px] text-gray-500 tabular-nums">…</span>
       </a>
 
       <button
@@ -67,12 +68,12 @@ export function Navbar(currentRoute: AppRoute = "home"): string {
         aria-expanded="false"
         aria-controls="mobile-nav-panel"
         aria-label="Open navigation menu"
-        class="relative inline-flex md:hidden h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-[#171717]/85 text-white backdrop-blur-xl shadow-[0_0_20px_rgba(0,0,0,0.25)] transition-all duration-300 hover:bg-white/10"
+        class="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-[#171717] text-white transition-colors hover:bg-white/10 md:hidden"
       >
-        <svg id="mobile-nav-open-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" class="absolute transition-all duration-300 ease-out opacity-100 scale-100 rotate-0">
+        <svg id="mobile-nav-open-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
           <path d="M4 7h16M4 12h16M4 17h16" />
         </svg>
-        <svg id="mobile-nav-close-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" class="absolute transition-all duration-300 ease-out opacity-0 scale-75 -rotate-90">
+        <svg id="mobile-nav-close-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" class="hidden" aria-hidden="true">
           <path d="M6 6l12 12M18 6l-12 12" />
         </svg>
       </button>
@@ -81,65 +82,56 @@ export function Navbar(currentRoute: AppRoute = "home"): string {
 
   <div
     id="mobile-nav-panel"
-    class="mt-3 md:hidden overflow-hidden rounded-[28px] border border-white/10 bg-[#111111]/96 p-3 shadow-[0_16px_40px_rgba(0,0,0,0.45)] backdrop-blur-2xl transition-all duration-300 ease-out opacity-0 -translate-y-3 scale-[0.98] max-h-0 pointer-events-none"
+    class="mt-3 hidden rounded-xl border border-white/10 bg-[#141414] p-2 md:hidden"
   >
-    <div class="flex flex-col gap-2 rounded-[24px] border border-white/6 bg-white/[0.03] p-2">
+    <div class="grid grid-cols-2 gap-1">
       ${getRouteLinks(currentRoute)}
     </div>
     <a
-      href="https://github.com/moss-apps/Flick"
+      href="${REPO_URL}"
       target="_blank"
       rel="noopener"
-      class="mt-3 inline-flex w-full items-center justify-between rounded-[22px] border border-white/12 bg-[#2A2A2A]/80 px-4 py-3 text-white shadow-[0_0_15px_rgba(255,255,255,0.18)] transition hover:bg-[#333333]"
+      class="mt-2 flex items-center justify-between rounded-lg border-t border-white/8 px-3 py-2.5 text-xs font-medium text-gray-200 transition-colors hover:bg-white/5"
     >
-      <span class="flex items-center gap-3">
-        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" class="text-white">
-          <path d="M23.546 10.93L13.067.452c-.604-.603-1.582-.603-2.188 0L8.708 2.627l2.76 2.76c.645-.215 1.379-.07 1.889.441.516.515.658 1.258.438 1.9l2.775 2.774c.645-.215 1.383-.068 1.893.442.708.708.708 1.853 0 2.56-.708.708-1.853.708-2.56 0-.504-.504-.649-1.241-.448-1.89L12.8 8.78v5.535c.22.215.353.5.353.805 0 .708-.542 1.277-1.233 1.277-.692 0-1.233-.569-1.233-1.277 0-.304.133-.59.353-.805V8.718c-.22-.215-.353-.5-.353-.805 0-.336.142-.642.368-.85L8.436 4.442 1.452 11.426c-.603.604-.603 1.586 0 2.189l10.48 10.48c.603.605 1.585.605 2.188 0l9.426-9.425c.605-.604.605-1.585 0-2.19z"/>
+      <span class="flex items-center gap-2.5">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4" aria-hidden="true">
+          <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
         </svg>
-        <span class="font-medium tracking-wide">GitHub</span>
+        GitHub
       </span>
-      <span id="mobile-nav-version-tag" class="text-sm text-white/80">...</span>
+      <span id="mobile-nav-version-tag" title="Latest commit on main" class="font-mono text-[11px] font-normal text-gray-500 tabular-nums">…</span>
     </a>
   </div>
 </nav>`;
 }
 
-export function initNavbarScroll() {
+export function initNavbarScroll(): void {
   const onScroll = () => {
     const nav = document.getElementById("main-nav");
     if (!nav) return;
-    if (window.scrollY > 50) {
-      nav.classList.add(
-        "bg-[#101010]/70",
-        "backdrop-blur-xl",
-        "border-b",
-        "border-white/5",
-      );
-    } else {
-      nav.classList.remove(
-        "bg-[#101010]/70",
-        "backdrop-blur-xl",
-        "border-b",
-        "border-white/5",
-      );
-    }
+    const isScrolled = window.scrollY > 24;
+    nav.classList.toggle("bg-[#101010]/92", isScrolled);
+    nav.classList.toggle("backdrop-blur-md", isScrolled);
+    nav.classList.toggle("border-white/8", isScrolled);
+    nav.classList.toggle("border-transparent", !isScrolled);
   };
 
   if (!hasBoundNavbarScroll) {
-    window.addEventListener("scroll", onScroll);
+    window.addEventListener("scroll", onScroll, { passive: true });
     hasBoundNavbarScroll = true;
   }
 
   onScroll();
 }
 
-export function initMobileNavbar() {
+export function initMobileNavbar(): void {
+  const nav = document.getElementById("main-nav");
   const toggle = document.getElementById("mobile-nav-toggle");
   const panel = document.getElementById("mobile-nav-panel");
   const openIcon = document.getElementById("mobile-nav-open-icon");
   const closeIcon = document.getElementById("mobile-nav-close-icon");
 
-  if (!toggle || !panel || !openIcon || !closeIcon) return;
+  if (!nav || !toggle || !panel || !openIcon || !closeIcon) return;
 
   const setOpen = (isOpen: boolean) => {
     toggle.setAttribute("aria-expanded", String(isOpen));
@@ -147,33 +139,9 @@ export function initMobileNavbar() {
       "aria-label",
       isOpen ? "Close navigation menu" : "Open navigation menu",
     );
-    panel.classList.toggle("opacity-0", !isOpen);
-    panel.classList.toggle("-translate-y-3", !isOpen);
-    panel.classList.toggle("scale-[0.98]", !isOpen);
-    panel.classList.toggle("max-h-0", !isOpen);
-    panel.classList.toggle("pointer-events-none", !isOpen);
-    panel.classList.toggle("opacity-100", isOpen);
-    panel.classList.toggle("translate-y-0", isOpen);
-    panel.classList.toggle("scale-100", isOpen);
-    panel.classList.toggle("max-h-[28rem]", isOpen);
-    panel.classList.toggle("pointer-events-auto", isOpen);
-
-    toggle.classList.toggle("rotate-90", isOpen);
-    toggle.classList.toggle("bg-white/10", isOpen);
-
-    openIcon.classList.toggle("opacity-100", !isOpen);
-    openIcon.classList.toggle("scale-100", !isOpen);
-    openIcon.classList.toggle("rotate-0", !isOpen);
-    openIcon.classList.toggle("opacity-0", isOpen);
-    openIcon.classList.toggle("scale-75", isOpen);
-    openIcon.classList.toggle("rotate-90", isOpen);
-
-    closeIcon.classList.toggle("opacity-0", !isOpen);
-    closeIcon.classList.toggle("scale-75", !isOpen);
-    closeIcon.classList.toggle("-rotate-90", !isOpen);
-    closeIcon.classList.toggle("opacity-100", isOpen);
-    closeIcon.classList.toggle("scale-100", isOpen);
-    closeIcon.classList.toggle("rotate-0", isOpen);
+    panel.classList.toggle("hidden", !isOpen);
+    openIcon.classList.toggle("hidden", isOpen);
+    closeIcon.classList.toggle("hidden", !isOpen);
   };
 
   setOpen(false);
@@ -185,9 +153,39 @@ export function initMobileNavbar() {
   });
 
   panel.addEventListener("click", (event) => {
-    const target = event.target as HTMLElement;
-    if (target.closest("a")) {
-      setOpen(false);
-    }
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("a")) setOpen(false);
   });
+
+  mobileNavAbortController?.abort();
+  mobileNavAbortController = new AbortController();
+  const signal = mobileNavAbortController.signal;
+
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "Escape") return;
+      if (toggle.getAttribute("aria-expanded") !== "true") return;
+      setOpen(false);
+      toggle.focus();
+    },
+    { signal },
+  );
+
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (toggle.getAttribute("aria-expanded") !== "true") return;
+      if (event.target instanceof Node && !nav.contains(event.target)) setOpen(false);
+    },
+    { signal },
+  );
+
+  window.addEventListener(
+    "resize",
+    () => {
+      if (window.innerWidth >= 768) setOpen(false);
+    },
+    { signal },
+  );
 }

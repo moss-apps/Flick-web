@@ -61,6 +61,13 @@ export function prerender(): Plugin {
           const body = rewriteAssets(renderPage(route), assetMap);
           let html = template.replace(APP_MARKER, `<div id="app">\n${body}\n</div>`);
           html = applyRouteMeta(html, routeMeta(route), SITE_ORIGIN);
+          if (route === "home") {
+            const heroAvif = assetMap.get("src/assets/Product-Sample2.avif");
+            if (heroAvif) {
+              const preload = `<link rel="preload" as="image" href="${heroAvif}" type="image/avif" fetchpriority="high" />`;
+              html = html.replace("</head>", `    ${preload}\n  </head>`);
+            }
+          }
           const outDir = path === "/" ? dist : join(dist, path);
           await mkdir(outDir, { recursive: true });
           await writeFile(join(outDir, "index.html"), html);
@@ -78,7 +85,12 @@ export function prerender(): Plugin {
         await writeFile(join(dist, "sitemap.xml"), buildSitemap(SITE_ORIGIN, today));
 
         const releases = await fetchReleases();
-        const feedUpdated = releases[0]?.published_at ?? new Date().toISOString();
+        const nowIso = new Date().toISOString();
+        const feedUpdated =
+          releases
+            .map((release) => feedEntryUpdated(release, nowIso))
+            .sort()
+            .at(-1) ?? nowIso;
         await writeFile(
           join(dist, "feed.xml"),
           buildFeed(SITE_ORIGIN, releases, feedUpdated),
@@ -179,19 +191,29 @@ function buildSitemap(origin: string, lastmod: string): string {
 }
 
 async function fetchReleases(): Promise<GitHubRelease[]> {
+  const repoUrl = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}`;
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
     "User-Agent": "Flick-Web-Build",
   };
-  if (process.env.GITHUB_TOKEN) {
-    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-  }
+  const token = process.env.GITHUB_TOKEN;
+  if (token) headers.Authorization = `Bearer ${token}`;
 
   try {
-    const response = await fetch(
-      `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=20`,
-      { headers },
-    );
+    const options: RequestInit = {
+      headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    };
+    if (token) {
+      const repository = await fetch(repoUrl, options);
+      if (!repository.ok) throw new Error(`GitHub responded ${repository.status}`);
+      const info: { visibility?: string } = await repository.json();
+      if (info.visibility !== "public")
+        throw new Error("GitHub repository is not public");
+    }
+
+    const response = await fetch(`${repoUrl}/releases?per_page=20`, options);
     if (!response.ok) throw new Error(`GitHub responded ${response.status}`);
     const data = (await response.json()) as GitHubRelease[];
     return data.filter((release) => !release.draft);
@@ -210,19 +232,65 @@ function escapeXml(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
+function plainFeedSummary(markdown: string): string {
+  return markdown
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[#*_`~>-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 400);
+}
+
+function feedTitle(release: GitHubRelease): string {
+  if (release.tag_name === "canary") {
+    const version =
+      release.body?.match(/<!--\s*flick-canary-version:\s*([^\s>]+)\s*-->/i)?.[1] ??
+      release.body?.match(/^-\s+Version:\s*`?([^`\n]+)`?/m)?.[1];
+    return version ? `Flick Nightly ${version}` : "Flick Nightly";
+  }
+  return (
+    (release.name || release.tag_name) + (release.prerelease ? " (pre-release)" : "")
+  );
+}
+
+function feedEntryUpdated(release: GitHubRelease, fallback: string): string {
+  if (release.tag_name === "canary") {
+    const built = release.body?.match(/^-\s+Built:\s*([^\s]+)/m)?.[1];
+    if (built && !Number.isNaN(Date.parse(built))) {
+      return new Date(built).toISOString();
+    }
+  }
+  return release.published_at ?? fallback;
+}
+
 function buildFeed(origin: string, releases: GitHubRelease[], updated: string): string {
   const feedUrl = origin + FEED_PATH;
   const entries = releases
     .map((release) => {
-      const title =
-        (release.name || release.tag_name) + (release.prerelease ? " (pre-release)" : "");
-      const publishedAt = release.published_at ?? updated;
-      const summary = escapeXml((release.body ?? "").trim().slice(0, 400));
+      const title = feedTitle(release);
+      const publishedAt = feedEntryUpdated(release, release.published_at ?? updated);
+      const versionTag =
+        release.tag_name === "canary"
+          ? (release.body?.match(
+              /<!--\s*flick-canary-version:\s*([^\s>]+)\s*-->/i,
+            )?.[1] ??
+            release.body?.match(/^-\s+Version:\s*`?([^`\n]+)`?/m)?.[1] ??
+            publishedAt)
+          : null;
+      const entryId = versionTag ? `${release.html_url}#${versionTag}` : release.html_url;
+      const plainSummary = plainFeedSummary(release.body ?? "").replace(
+        /^Flick Nightly\s+/i,
+        "",
+      );
+      const summary = escapeXml(plainSummary);
       return [
         "  <entry>",
         `    <title>${escapeXml(title)}</title>`,
         `    <link href="${escapeXml(release.html_url)}"/>`,
-        `    <id>${escapeXml(release.html_url)}</id>`,
+        `    <id>${escapeXml(entryId)}</id>`,
         `    <updated>${escapeXml(publishedAt)}</updated>`,
         `    <summary>${summary}</summary>`,
         "  </entry>",
@@ -234,7 +302,7 @@ function buildFeed(origin: string, releases: GitHubRelease[], updated: string): 
     '<?xml version="1.0" encoding="utf-8"?>',
     '<feed xmlns="http://www.w3.org/2005/Atom">',
     `  <title>${escapeXml(`${SITE_NAME} Releases`)}</title>`,
-    "  <subtitle>Release notes and downloads for the Flick audiophile music player.</subtitle>",
+    "  <subtitle>Release notes for Flick on Android, including tagged releases and Flick Nightly builds.</subtitle>",
     `  <link href="${escapeXml(feedUrl)}" rel="self"/>`,
     `  <link href="${escapeXml(origin + "/")}"/>`,
     `  <id>${escapeXml(origin + "/")}</id>`,

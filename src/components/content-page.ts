@@ -18,29 +18,17 @@ export function ContentPage({
   const widthClass = width === "wide" ? "max-w-5xl" : "max-w-3xl";
 
   return `
-<section class="bg-[#101010] text-white pt-32 md:pt-40 pb-24 relative z-20 min-h-screen">
+<section class="relative z-20 min-h-screen bg-[#101010] pt-28 pb-20 text-white md:pt-32 md:pb-24">
   <div class="${widthClass} mx-auto px-6 lg:px-8">
-    ${
-      eyebrow
-        ? `<p class="text-[11px] font-bold tracking-[0.22em] uppercase text-gray-500 mb-4">${eyebrow}</p>`
-        : ""
-    }
-    <h1 class="text-3xl md:text-5xl font-bold tracking-tight mb-6 text-balance">${title}</h1>
-    ${
-      intro
-        ? `<p class="text-lg md:text-xl text-gray-300 leading-relaxed mb-4 text-balance">${intro}</p>`
-        : ""
-    }
-    ${
-      updated
-        ? `<p class="text-sm text-gray-500 mb-10">Last updated: ${updated}</p>`
-        : `<div class="mb-10"></div>`
-    }
+    ${eyebrow ? `<p class="mb-3 text-xs font-medium text-gray-500">${eyebrow}</p>` : ""}
+    <h1 class="mb-5 text-3xl font-semibold tracking-tight text-balance md:text-4xl">${title}</h1>
+    ${intro ? `<p class="mb-4 max-w-2xl text-base leading-relaxed text-gray-400 md:text-lg">${intro}</p>` : ""}
+    ${updated ? `<p class="mb-10 text-sm text-gray-500">Last updated: ${updated}</p>` : `<div class="mb-10"></div>`}
     <div class="content-prose">${children}</div>
   </div>
 </section>`;
 }
 
 export function TableWrap(table: string): string {
-  return `<div class="content-prose-table overflow-x-auto">${table}</div>`;
+  return `<div class="content-prose-table overflow-x-auto" tabindex="0">${table}</div>`;
 }

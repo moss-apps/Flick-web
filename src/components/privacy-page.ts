@@ -1,189 +1,229 @@
 import { ContentPage } from "./content-page";
-import { CONTACT_EMAIL, ISSUES_URL } from "../site";
+import { CONTACT_EMAIL, DISCUSSIONS_URL, ISSUES_URL, REPO_URL } from "../site";
 
 export function PrivacyPage(): string {
   return ContentPage({
     eyebrow: "Legal",
     title: "Privacy Policy",
     intro:
-      "Flick Player and this website are built to be local-first. This policy explains exactly what is and is not handled when you use them.",
-    updated: "September 25, 2026",
+      "Flick Player and this website are local-first. Here is what stays on your device, what is requested over the network, and when.",
+    updated: "December 28, 2026",
     children: `
       <p>
         <strong>Flick Player</strong> ("the App") and <strong>flick-player.site</strong> ("the
-        Website") are developed by <strong>Moss</strong> ("we", "us", or "our"). This Privacy
-        Policy explains how the App and the Website handle data and user privacy.
+        Website") are made and maintained by <strong>Moss Laboratories and Flick Contributors</strong> ("we", "us", or "our"). This policy
+        explains how the App and the Website handle data. By using either, you agree to it.
       </p>
-      <p>By using the App or the Website, you agree to the terms described in this Privacy Policy.</p>
 
       <h2>1. Data Collection</h2>
-      <p><strong>Flick Player does not collect, store, or transmit any personal data.</strong></p>
-      <p>The App is designed with privacy as a core principle. Specifically:</p>
+      <p>
+        <strong>Flick does not require an account.</strong> We do not collect your music library
+        or listening history on a server, and we do not sell personal data. In particular:
+      </p>
       <ul>
-        <li><strong>No personal information</strong> is collected (no name, email, phone number, location, device identifiers, etc.)</li>
-        <li><strong>No usage analytics</strong> are gathered</li>
-        <li><strong>No crash reports</strong> are sent to external servers</li>
+        <li><strong>No usage analytics or telemetry</strong> are gathered</li>
+        <li><strong>No crash reports</strong> are sent to us or a third-party crash service</li>
         <li><strong>No advertising identifiers</strong> are accessed or transmitted</li>
-        <li><strong>No data is shared</strong> with third parties because no data is collected</li>
+        <li><strong>No personal data is sold</strong> or shared for advertising</li>
+        <li><strong>Local library and playback data stays on your device</strong> unless you use an integration described below</li>
       </ul>
+      <p>
+        Optional features send data directly from your device to third-party services you choose —
+        such as Last.fm, ListenBrainz, your own network music server, lyrics and artwork providers,
+        Discord, or a casting receiver. Like any internet request, those connections disclose
+        standard technical details to the destination service, such as your IP address, request
+        time, and user agent. We do not receive or store that data.
+      </p>
 
       <h2>2. The Website</h2>
       <p>
-        flick-player.site is a static website. It has no accounts, no forms, no cookies, and no
-        analytics. Specifically:
+        flick-player.site is a static website with no accounts, forms, tracking cookies, or
+        analytics.
       </p>
       <ul>
         <li>
-          <strong>No tracking or analytics.</strong> We do not run analytics, session recording,
-          fingerprinting, or advertising scripts of any kind.
+          <strong>Local storage.</strong> Public GitHub API responses (releases, repository info,
+          contributors, and the latest commit) are cached in your browser's
+          <code>localStorage</code> under keys beginning with <code>flick-api-</code> for 10 minutes
+          to reduce API traffic. They contain only public repository data and can be removed by
+          clearing site data in your browser.
         </li>
         <li>
-          <strong>Local storage.</strong> Public GitHub data (releases, contributors, commit info)
-          is cached in your browser's <code>localStorage</code> under <code>flick-api-*</code> keys
-          for 10 minutes to reduce API traffic. These entries contain only public repository data
-          and can be cleared at any time by clearing site data for this domain.
+          <strong>API proxy.</strong> In production, GitHub API requests go through a serverless
+          proxy so the site can use a server-side token for rate limits. The proxy forwards read-only
+          requests to GitHub and rate-limits callers per IP address.
         </li>
         <li>
-          <strong>API proxy.</strong> Requests to the GitHub API are routed through a serverless
-          function so the site can use a server-side token for higher rate limits. The proxy does
-          not log or store request contents, and rate-limits requests per IP address to prevent
-          abuse.
+          <strong>Hosting.</strong> Vercel serves the Website and processes standard request
+          metadata (such as IP address and user agent) to deliver pages and protect against abuse,
+          under Vercel's privacy policy.
         </li>
         <li>
-          <strong>Hosting.</strong> The Website is served by Vercel, which processes standard
-          request metadata (such as IP address and user agent) to deliver the site and protect it
-          from abuse, as described in Vercel's own privacy policy.
+          <strong>Self-hosted fonts.</strong> Fonts are served from this domain, with no requests to
+          Google Fonts or other font CDNs.
         </li>
         <li>
-          <strong>Self-hosted fonts.</strong> All fonts are served from this domain. No requests
-          are made to Google Fonts or other third-party font services.
-        </li>
-        <li>
-          <strong>Downloads.</strong> Download links point directly at GitHub Releases. Google Play
-          links point at the Play Store; those services apply their own privacy policies.
+          <strong>External images and downloads.</strong> Images embedded in GitHub release notes and
+          contributor avatars load from GitHub or <code>avatars.githubusercontent.com</code>. APK
+          download links go to GitHub Releases, and Google Play links go to the Play Store; those
+          services apply their own privacy policies.
         </li>
       </ul>
 
       <h2>3. Local Data</h2>
-      <p>All data generated or used by the App is stored <strong>locally on your device</strong> only:</p>
+      <p>Data generated or used by the App is stored locally on your device:</p>
       <ul>
-        <li><strong>Music library metadata</strong> (ID3 tags, Vorbis comments) extracted from your local music files</li>
+        <li><strong>Music library metadata</strong> (tags, album art, lyrics) from local or network files</li>
         <li><strong>Play history</strong> (recently played tracks, play counts)</li>
-        <li><strong>User-created playlists</strong></li>
-        <li><strong>Equalizer presets and settings</strong></li>
-        <li><strong>App preferences</strong> (theme, playback settings)</li>
-        <li><strong>Last.fm scrobbling credentials</strong> (stored securely on-device via Flutter Secure Storage)</li>
+        <li><strong>Playlists, star ratings, and favorites</strong></li>
+        <li><strong>Equalizer presets and audio settings</strong></li>
+        <li><strong>App preferences</strong> (theme, layout, playback options)</li>
+        <li><strong>Integration credentials</strong> for Last.fm, ListenBrainz, and network music sources</li>
       </ul>
-      <p>This data never leaves your device unless you explicitly use an integration described below.</p>
+      <p>
+        Credentials are stored in Android Keystore-backed secure storage via Flutter Secure
+        Storage. This includes Last.fm API credentials and a session key (your Last.fm password is
+        never stored), a ListenBrainz user token, and usernames/passwords or tokens for network
+        music sources. This data only leaves your device for the integration you use it with.
+      </p>
 
       <h2>4. Camera and Photos</h2>
       <p>
-        The App requests access to your <strong>camera</strong> and <strong>photo library</strong>
-        solely for the <strong>Flick Replay</strong> feature, which generates listening recap
-        posters.
+        Camera and photo library access are used only for Flick Replay recap posters, when you ask
+        for them:
       </p>
       <ul>
-        <li><strong>Camera access</strong> is used only when you choose to take a photo to use as a custom poster background</li>
-        <li><strong>Photo library access</strong> is used only when you choose to select an existing photo as a poster background or when saving generated recap images to your gallery</li>
-        <li><strong>No photos or camera images</strong> are uploaded, transmitted, or stored outside your device</li>
-        <li>Photos are used <strong>only at your explicit request</strong> and remain entirely local</li>
+        <li><strong>Camera</strong> — to take a photo for a custom recap background</li>
+        <li><strong>Photo library</strong> — to pick a background image or save generated recap images to your gallery</li>
       </ul>
       <p>
-        You can deny camera/photo permissions at any time through your device settings. The core
-        functionality of the App (music playback, library management, equalizer) will continue to
-        work without these permissions.
+        Photos and camera images are not uploaded by us. You can revoke these permissions in Android
+        settings; music playback continues to work.
       </p>
 
       <h2>5. Storage Permissions</h2>
-      <p>The App requires access to your device's <strong>storage</strong> to:</p>
-      <ul>
-        <li>Scan and read music files from your local storage</li>
-        <li>Read audio metadata (tags, album art, lyrics)</li>
-        <li>Import/export equalizer presets</li>
-        <li>Save recap images to your gallery</li>
-      </ul>
-      <p>No files are uploaded or transmitted externally. All processing happens on-device.</p>
-
-      <h2>6. USB Device Access</h2>
       <p>
-        The App accesses <strong>USB Audio Class 2.0 (UAC 2.0)</strong> devices (external
-        DACs/AMPs) for bit-perfect audio playback.
+        The App reads local music files, tags, album art, and lyrics, and writes files only for
+        features like tag editing (via the Storage Access Framework), exporting presets or
+        <code>.lrc</code> files, and saving recaps.
       </p>
+      <p>
+        The <strong>full</strong> GitHub APK (and Nightly, which shares its manifest) declares
+        Android's <strong>All Files Access</strong> permission (<code>MANAGE_EXTERNAL_STORAGE</code>)
+        so its direct scanner can read formats such as DSD and WavPack across shared storage. The
+        <strong>Google Play</strong> build does not request All Files Access and uses scoped
+        MediaStore and Storage Access Framework access instead. No local music files are uploaded
+        to us.
+      </p>
+
+      <h2>6. USB and Other Device Permissions</h2>
       <ul>
-        <li>USB device enumeration is performed locally</li>
-        <li>No USB device information is transmitted externally</li>
-        <li>The App only communicates with the USB audio device for audio streaming purposes</li>
+        <li><strong>USB devices:</strong> the App enumerates and communicates with USB Audio Class 2.0 DACs locally for audio streaming. USB device details are not transmitted by us.</li>
+        <li><strong>Notifications and foreground services:</strong> show playback controls and keep audio playing in the background.</li>
+        <li><strong>Bluetooth:</strong> identify connected Bluetooth devices and codecs.</li>
+        <li><strong>Display over other apps:</strong> power the optional floating mini-player.</li>
+        <li><strong>Microphone:</strong> used by the visualizer and optional App Router playback capture. The App does not record microphone audio to files or upload it.</li>
+        <li><strong>Media projection:</strong> used only for optional App Router playback capture.</li>
+        <li><strong>Wake lock and audio settings:</strong> keep playback stable and configure phone audio output.</li>
       </ul>
 
       <h2>7. Third-Party Integrations</h2>
 
-      <h3>7.1 Last.fm Scrobbling</h3>
-      <p>If you choose to connect your Last.fm account:</p>
+      <h3>7.1 Last.fm scrobbling</h3>
       <ul>
-        <li>Your Last.fm <strong>username and password</strong> are stored securely on-device</li>
-        <li>Play data (artist, track, album, timestamp) is sent <strong>only to Last.fm</strong> for scrobbling purposes</li>
-        <li>We do not receive, store, or process this data</li>
+        <li>Stores your Last.fm username, API key, shared secret, session key, and any pending sign-in token in secure on-device storage. Your Last.fm password is never stored.</li>
+        <li>Sends play data (artist, track, album, timestamp) directly to Last.fm. We do not receive or process it.</li>
       </ul>
 
-      <h3>7.2 Album Art Import</h3>
-      <p>When you use the album art import feature:</p>
+      <h3>7.2 ListenBrainz</h3>
       <ul>
-        <li>The App queries public APIs (<strong>MusicBrainz/Cover Art Archive, iTunes, Deezer</strong>) to find matching album art</li>
-        <li>Search queries are based on local music metadata (artist, album name)</li>
-        <li>Downloaded images are cached locally on your device</li>
-        <li>No personal data is sent to these services</li>
+        <li>Stores your ListenBrainz username and user token in secure on-device storage.</li>
+        <li>Sends now-playing and listen submissions to ListenBrainz (<code>api.listenbrainz.org</code>).</li>
       </ul>
 
-      <h3>7.3 Moss Ecosystem (Latch Integration)</h3>
-      <p>Flick Player is part of the <strong>Moss ecosystem</strong>. It can receive playback handoffs from <strong>Latch</strong> (another Moss app):</p>
+      <h3>7.3 Network music sources</h3>
+      <p>
+        You can connect directly to music servers you choose, including Subsonic, Jellyfin/Emby,
+        WebDAV, UPnP/DLNA, and SMB. Server addresses and credentials or tokens are kept in secure
+        on-device storage. Metadata and artwork sync from your server, and audio streams directly
+        from it — Flick does not relay your music through a developer server. Your server operator
+        may log requests under their own policy.
+      </p>
+
+      <h3>7.4 Album art, metadata, and lyrics</h3>
       <ul>
-        <li>Playback intents contain only song file paths/metadata needed for playback</li>
-        <li>No personal data is exchanged between apps</li>
-        <li>The integration is entirely local on your device</li>
+        <li>The App queries public services including MusicBrainz/Cover Art Archive, iTunes/Apple Music, Deezer, LRCLIB, lyrics.ovh, and Better Lyrics (which also serves the KuGou and QQ Music source options), plus lrc.red.</li>
+        <li>Lookups send the track title, artist, album, and duration when available so the service can find a match.</li>
+        <li>Downloaded images and lyrics are cached on your device. No account credentials are sent to these lookup services.</li>
+        <li>Optional motion-art requests may go through the public <code>artwork.boidu.dev</code> proxy.</li>
       </ul>
 
-      <h3>7.4 In-App Updates</h3>
+      <h3>7.5 Discord Rich Presence</h3>
+      <p>
+        If enabled, the App sends your current track, artist, album, artwork, and elapsed playback
+        time to Discord (querying iTunes for artwork if none is local). Discord's privacy policy
+        governs how Discord handles it.
+      </p>
+
+      <h3>7.6 Casting</h3>
+      <p>
+        When you cast playback, the App discovers DLNA/UPnP and Chromecast receivers on your local
+        network. A receiver gets track metadata and a temporary stream URL, and may fetch audio
+        directly from your configured network music source.
+      </p>
+
+      <h3>7.7 Moss ecosystem (Latch integration)</h3>
+      <p>
+        Flick can receive local playback handoffs from Latch, another Moss app. Handoff intents
+        carry only the file paths or metadata needed to play the track and stay on your device.
+      </p>
+
+      <h3>7.8 App updates</h3>
       <ul>
-        <li><strong>Play Store updates</strong>: The App uses the Google Play In-App Update API, which is governed by Google's privacy policies</li>
-        <li><strong>Patch notes</strong>: Release notes are fetched from the <strong>GitHub Releases API</strong> — no personal data is sent</li>
+        <li><strong>Google Play build (<code>play</code> flavor):</strong> updates only through Google Play In-App Updates, governed by Google's privacy policy.</li>
+        <li><strong>GitHub build (<code>full</code> flavor) and Nightly:</strong> check the GitHub Releases API for updates and release notes (Nightly reads only the <code>canary</code> release). Update checks may run automatically when you are online. GitHub receives standard request data such as your IP address.</li>
       </ul>
 
       <h2>8. Internet Access</h2>
-      <p>The App requires internet access for:</p>
+      <p>The App uses internet access only for features such as:</p>
       <ul>
-        <li>Fetching album art from online sources (MusicBrainz, iTunes, Deezer)</li>
-        <li>Last.fm scrobbling (if enabled by you)</li>
-        <li>Checking for app updates and fetching patch notes from GitHub</li>
+        <li>Album art, metadata, and lyrics lookups from the providers listed above</li>
+        <li>Last.fm or ListenBrainz scrobbling, if you enable them</li>
+        <li>Streaming from network music sources you configure</li>
+        <li>Discord Rich Presence, if enabled</li>
+        <li>Casting to a receiver</li>
+        <li>Checking for updates and release notes on Google Play or GitHub</li>
       </ul>
       <p>
-        No personal data is transmitted during these operations beyond what is necessary for the
-        specific feature (e.g., album/artist name for art lookup, scrobble data for Last.fm).
+        Each destination service receives the data required for that request plus standard network
+        metadata. We do not control those third parties' privacy practices.
       </p>
 
       <h2>9. Children's Privacy</h2>
       <p>
-        The App does not knowingly collect any information from anyone. The App is designed to not
-        collect data from any user, regardless of age.
+        The App is designed not to collect personal information from any user, regardless of age.
+        If you believe a child has sent personal information through an enabled third-party
+        integration, contact us.
       </p>
 
-      <h2>10. Changes to This Privacy Policy</h2>
+      <h2>10. Changes to This Policy</h2>
       <p>
-        We may update this Privacy Policy from time to time. Changes will be reflected in the
-        "Last updated" date at the top of this document. We encourage you to review this Privacy
-        Policy periodically.
+        We may update this Privacy Policy as features change. Changes are reflected in the
+        "Last updated" date at the top of this page.
       </p>
 
       <h2>11. Contact</h2>
-      <p>If you have any questions or concerns about this Privacy Policy, please contact us:</p>
       <ul>
         <li><strong>Email</strong>: <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a></li>
-        <li><strong>GitHub</strong>: <a href="${ISSUES_URL}" target="_blank" rel="noopener">${ISSUES_URL.replace("https://", "")}</a></li>
+        <li><strong>Issues</strong>: <a href="${ISSUES_URL}" target="_blank" rel="noopener">${ISSUES_URL.replace("https://", "")}</a></li>
+        <li><strong>Discussions</strong>: <a href="${DISCUSSIONS_URL}" target="_blank" rel="noopener">${DISCUSSIONS_URL.replace("https://", "")}</a></li>
+        <li><strong>Security reports</strong>: use the private reporting process in <a href="${REPO_URL}/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a> rather than a public issue</li>
       </ul>
 
       <hr />
       <p>
-        <em>Flick Player is open-source software licensed under the MIT License. You can review the
-        source code to verify the claims made in this Privacy Policy.</em>
+        Flick Player is open source under the MIT License. You can review the source code to verify
+        the behavior described here.
       </p>
     `,
   });

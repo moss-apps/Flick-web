@@ -1,5 +1,3 @@
-declare const process: { env: Record<string, string | undefined> };
-
 const SITE_ORIGIN = "https://flick-player.site";
 
 // ponytail: inlined from src/lib/protection — cross-dir import broke Vercel bundling.
@@ -51,9 +49,17 @@ function isBlockedBot(userAgent: string): boolean {
 }
 
 const buckets = new Map<string, number[]>();
+let nextBucketCleanup = 0;
 
 function rateLimited(key: string, now: number = Date.now()): boolean {
   const cutoff = now - WINDOW_MS;
+  if (now >= nextBucketCleanup) {
+    for (const [ip, hits] of buckets) {
+      if (hits[hits.length - 1] <= cutoff) buckets.delete(ip);
+    }
+    nextBucketCleanup = now + WINDOW_MS;
+  }
+
   const existing = buckets.get(key);
   let hits: number[] = [];
   if (existing) {
@@ -170,24 +176,38 @@ function fail(
   message: string,
   title = "Something went wrong",
 ): VercelResponse {
+  res.setHeader("Cache-Control", "no-store");
   if (wantsHtml(req)) {
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader("Cache-Control", "no-store");
     return res.status(status).send(htmlErrorPage(status, title, message));
   }
   return res.status(status).json({ error: message });
 }
 
-// Only allow safe characters in owner/repo segments (alphanumeric, hyphens, dots, underscores)
-const ALLOWED_PATHS = [
-  /^\/repos\/[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+\/releases$/,
-  /^\/repos\/[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/,
-  /^\/repos\/[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+\/contributors$/,
-  /^\/repos\/[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+\/commits$/,
-  /^\/repos\/[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+\/stats\/contributors$/,
-];
+const REPO_PATH = "/repos/moss-apps/Flick";
+export const ALLOWED_PATHS = new Set([
+  REPO_PATH,
+  `${REPO_PATH}/releases`,
+  `${REPO_PATH}/contributors`,
+  `${REPO_PATH}/commits`,
+  `${REPO_PATH}/stats/contributors`,
+]);
 
-const ALLOWED_QS_KEYS = new Set(["page", "per_page"]);
+export function sanitizePagination(query: string): string {
+  const params = new URLSearchParams(query);
+  const safe = new URLSearchParams();
+
+  for (const key of ["page", "per_page"]) {
+    const value = params.get(key);
+    if (!value || !/^\d+$/.test(value)) continue;
+    const number = Number(value);
+    if (Number.isSafeInteger(number) && number > 0 && (key === "page" || number <= 100)) {
+      safe.set(key, String(number));
+    }
+  }
+
+  return safe.toString();
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader("Access-Control-Allow-Origin", SITE_ORIGIN);
@@ -195,6 +215,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader("Access-Control-Allow-Methods", "GET");
 
   if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
     return fail(req, res, 405, "Method not allowed", "Method not allowed");
   }
 
@@ -202,65 +223,50 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return fail(req, res, 403, "Forbidden", "Access denied");
   }
 
+  const { path, qs } = req.query;
+  if (typeof path !== "string" || !path || path.includes("%")) {
+    return fail(req, res, 400, "Invalid path parameter", "Bad request");
+  }
+
+  if (!ALLOWED_PATHS.has(path)) {
+    return fail(req, res, 403, "Path not allowed", "Access denied");
+  }
+
   if (rateLimited(clientIp(req.headers))) {
     res.setHeader("Retry-After", "60");
     return fail(req, res, 429, "Too many requests", "Too many requests");
   }
 
-  const path = req.query.path as string | undefined;
-  if (!path) {
-    return fail(req, res, 400, "Missing path parameter", "Bad request");
-  }
-
-  const decodedPath = decodeURIComponent(path);
-
-  // Reject double-encoded paths
-  if (decodedPath !== decodeURIComponent(decodedPath)) {
-    return fail(req, res, 400, "Invalid path encoding", "Bad request");
-  }
-
-  if (!ALLOWED_PATHS.some((pattern) => pattern.test(decodedPath))) {
-    return fail(req, res, 403, "Path not allowed", "Access denied");
-  }
-
-  // Whitelist query string parameters
-  const rawQs = req.query.qs as string | undefined;
-  let sanitizedQs = "";
-  if (rawQs) {
-    const params = new URLSearchParams(rawQs);
-    const safe = new URLSearchParams();
-    params.forEach((value, key) => {
-      if (ALLOWED_QS_KEYS.has(key)) safe.set(key, value);
-    });
-    sanitizedQs = safe.toString();
-  }
-
-  const url = `https://api.github.com${decodedPath}${sanitizedQs ? `?${sanitizedQs}` : ""}`;
-
-  const headers: Record<string, string> = {
-    Accept: "application/vnd.github+json",
-    "User-Agent": "Flick-Web",
-  };
-
-  const token = process.env.GITHUB_TOKEN;
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
+  const sanitizedQs = typeof qs === "string" ? sanitizePagination(qs) : "";
+  const url = `https://api.github.com${path}${sanitizedQs ? `?${sanitizedQs}` : ""}`;
 
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-
+    // Public responses must never use the build's GitHub credentials.
     const upstream = await fetch(url, {
-      headers,
-      signal: controller.signal,
+      headers: {
+        Accept: "application/vnd.github+json",
+        "User-Agent": "Flick-Web",
+      },
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
     });
-    clearTimeout(timeout);
 
-    const body = await upstream.text();
-
+    if (!upstream.ok) {
+      return fail(
+        req,
+        res,
+        upstream.status,
+        "GitHub API request failed",
+        "Upstream error",
+      );
+    }
+    if (upstream.status === 202 || upstream.status === 204) {
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(upstream.status).send("");
+    }
+    const body: unknown = await upstream.json();
     res.setHeader("Cache-Control", "public, s-maxage=600, stale-while-revalidate=60");
-    return res.status(upstream.status).send(body);
+    return res.status(upstream.status).json(body);
   } catch {
     return fail(req, res, 502, "Failed to reach GitHub API", "Upstream unavailable");
   }
